@@ -1858,21 +1858,57 @@ class Compilador:
         # cero en el mes y su acumulado. `__real` dice si la combinacion venia en los
         # datos; las que se agregan aqui solo se quedan si alguna cifra no es cero.
         nombre_mes = f"{mes_oculto[0]}.{mes_oculto[1]}" if mes_oculto else None
+
+        # Una ventana dentro de otra lee la capa de abajo en OTRO mes: el
+        # acumulado del año pasado es el acumulado de noviembre de hace un año,
+        # leido desde el renglon de ese noviembre. Si ese mes no trajo una sola
+        # cifra no hay renglon, y la ventana de arriba sale vacia aunque el
+        # acumulado de ese mes exista —es lo que se junto de enero a octubre—.
+        # Por eso, con capa intermedia, la espina lleva TODOS los meses del
+        # calendario entre el primero y el ultimo con datos. Los renglones que se
+        # agregan solo sirven para calcular: no salen en el resultado.
+        mes_denso: str | None = None
+        if intermedias:
+            mes_denso = nombre_mes or next(
+                (f"{e}.{cc}" for e, cc in dims
+                 if self.m.entidades[e].campos[cc].grano_tiempo == "mes"), None)
+            nombre_mes = mes_denso or nombre_mes
         otras = [cd for cd in cols_dim if cd != nombre_mes]
-        completar = bool(mes_oculto) and nombre_mes in cols_dim and bool(otras)
+        completar = (bool(mes_oculto) and nombre_mes in cols_dim and bool(otras)
+                     ) or bool(mes_denso)
+        params_densa: list = []
         if completar:
             lista = ", ".join(_cita(cd) for cd in cols_dim)
             densa = ", ".join(
                 (f"p.{_cita(cd)}" if cd == nombre_mes else f"o.{_cita(cd)}")
                 for cd in cols_dim)
+            if mes_denso:
+                ent_m, col_m = mes_denso.split(".", 1)
+                # Los filtros de ese calendario que siguen en pie —con el mes a la
+                # vista— tambien acotan los meses que se agregan: un mes quitado por
+                # filtro no vuelve por la puerta de atras.
+                suyos = [f for f in filtros_cte
+                         if str(f["campo"]).split(".", 1)[0] == ent_m]
+                donde_m, params_densa = self._predicados_sql(
+                    suyos, "k.", por_columna=True)
+                rango = (f"k.{_cita(col_m)} BETWEEN "
+                         f"(SELECT MIN({_cita(mes_denso)}) FROM ({espina}) AS b3) AND "
+                         f"(SELECT MAX({_cita(mes_denso)}) FROM ({espina}) AS b4)")
+                meses_sql = (
+                    f"SELECT DISTINCT k.{_cita(col_m)} AS {_cita(mes_denso)} "
+                    f"FROM {_cita(self.m.entidades[ent_m].tabla)} AS k WHERE "
+                    + " AND ".join([rango] + donde_m))
+            else:
+                meses_sql = (f"SELECT DISTINCT {_cita(nombre_mes)} "
+                             f"FROM ({espina}) AS b2")
+            origen = (f"(SELECT DISTINCT {', '.join(_cita(cd) for cd in otras)} "
+                      f"FROM ({espina}) AS b1) AS o CROSS JOIN ({meses_sql}) AS p"
+                      if otras else f"({meses_sql}) AS p")
             espina = (
                 f"SELECT {lista}, BOOL_OR(r) AS {_cita(COL_REAL)} FROM (\n"
                 f"    SELECT {lista}, TRUE AS r FROM ({espina}) AS b\n"
                 f"    UNION ALL\n"
-                f"    SELECT {densa}, FALSE AS r FROM "
-                f"(SELECT DISTINCT {', '.join(_cita(cd) for cd in otras)} "
-                f"FROM ({espina}) AS b1) AS o CROSS JOIN "
-                f"(SELECT DISTINCT {_cita(nombre_mes)} FROM ({espina}) AS b2) AS p\n"
+                f"    SELECT {densa}, FALSE AS r FROM {origen}\n"
                 f"  ) AS t GROUP BY {lista}")
 
         joins = []
@@ -1891,6 +1927,8 @@ class Compilador:
                 cols_cal, cols_dim, ctes, filtros_periodo, filtros_cte,
                 params_periodos))
             parametros = parametros + params_periodos
+        # La espina va despues de todos los CTE, y con ella sus parametros.
+        parametros = parametros + params_densa
         partes = ",\n".join(piezas)
 
         if intermedias:
@@ -1914,13 +1952,13 @@ class Compilador:
                 f"\n  FROM espina AS e\n  " + "\n  ".join(joins) + "\n)"
             )
             sel = ([f"b.{_cita(cd)}" for cd in cols_dim]
-                   + ([f"b.{_cita(COL_REAL)}"] if completar else [])
+                   + ([f"b.{_cita(COL_REAL)}"] if completar and mes_oculto else [])
                    + columnas_pedidas(arriba, "b."))
             fuente, alias_f, sitio_final = "capa1 AS b", "b", arriba
         else:
             cuerpo_final = f"WITH {partes},\nespina AS (\n  {espina}\n)"
             sel = ([f"e.{_cita(cd)}" for cd in cols_dim]
-                   + ([f"e.{_cita(COL_REAL)}"] if completar else [])
+                   + ([f"e.{_cita(COL_REAL)}"] if completar and mes_oculto else [])
                    + columnas_pedidas(donde, "e."))
             fuente = "espina AS e\n" + "\n".join(joins)
             alias_f, sitio_final = "e", donde
@@ -1933,10 +1971,23 @@ class Compilador:
             # pantalla— porque el LIMITE corta despues: «las ultimas cien facturas»
             # no se puede contestar reordenando las cien primeras.
             pos = self._posicion_del_orden(c, cols_dim + list(c.metricas))
+            if completar:
+                # Los meses que se agregaron para la capa intermedia no se
+                # pidieron: la tabla sale con los mismos renglones de siempre. Se
+                # quitan UNA capa mas afuera, porque un WHERE junto a las ventanas
+                # se aplica antes que ellas, y las dejaria otra vez sin el mes que
+                # tenian que leer.
+                cuerpo_final += (
+                    f",\nvisible AS (\n  SELECT\n    " + ",\n    ".join(
+                        sel + [f"{alias_f}.{_cita(COL_REAL)} AS {_cita(COL_REAL)}"])
+                    + f"\n  FROM {fuente}\n)")
+                sel = [f"v.{_cita(x)}" for x in cols_dim + list(c.metricas)]
+                fuente = f"visible AS v\nWHERE v.{_cita(COL_REAL)}"
+                alias_f = "v"
             sql = (
                 f"{cuerpo_final}\nSELECT\n  " + ",\n  ".join(sel) +
                 f"\nFROM {fuente}"
-                f"\nORDER BY " + self._order_by(
+                + f"\nORDER BY " + self._order_by(
                     pos, c,
                     ", ".join(f"{alias_f}.{_cita(cd)}" for cd in cols_dim)) +
                 f"\nLIMIT {int(c.limite)}"
