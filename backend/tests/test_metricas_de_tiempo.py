@@ -706,3 +706,81 @@ def test_una_sucursal_sin_ventas_en_el_mes_sale_con_su_acumulado(monkeypatch,
     assert filas["Norte"]["unidades"] == 5 and filas["Norte"]["acum"] == 15
     assert not filas["Sur"]["unidades"]
     assert filas["Sur"]["acum"] == 7
+
+
+MINIMO_ACUM_PASADO = MINIMO_TIEMPO + """
+  - {nombre: acum_pasado, etiqueta: Acumulado del año pasado,
+     expresion: "MISMOMESANIOANTERIOR(ACUMANIO([unidades]))", formato: entero}
+"""
+
+
+def _modelo_con_huecos(monkeypatch, tmp_path):
+    """
+    Calendario completo de 2025 y 2026; ventas solo en junio, septiembre y
+    octubre de 2025 y en noviembre de 2026. Noviembre de 2025 no trae ni una
+    venta, pero su acumulado existe: 1 + 2 + 4 = 7.
+    """
+    import duckdb
+
+    import app.analitico as analitico
+    from semantic.engine import Modelo
+
+    con = duckdb.connect()
+    con.execute("CREATE TABLE suc AS SELECT * FROM (VALUES (1,'Norte'),(2,'Sur')) "
+                "t(suc_id, nombre)")
+    con.execute("CREATE TABLE cal AS SELECT i AS fecha_id, "
+                "(2025 + (i - 1) // 12) * 100 + ((i - 1) % 12 + 1) AS anio_mes "
+                "FROM range(1, 25) r(i)")
+    # fecha_id: jun-25 = 6, sep-25 = 9, oct-25 = 10, nov-26 = 23
+    con.execute("CREATE TABLE ventas AS SELECT * FROM (VALUES (1,6,1),(1,9,2),"
+                "(1,10,4),(1,23,8),(2,23,3)) t(suc_id, fecha_id, unidades)")
+    monkeypatch.setattr(analitico, "conexion", lambda: con)
+    ruta = tmp_path / "huecos.yaml"
+    ruta.write_text(MINIMO_ACUM_PASADO, encoding="utf-8")
+    return analitico, Modelo(ruta)
+
+
+def _consultar(analitico, modelo, dims, filtros=None):
+    from app.politicas import ContextoUsuario
+    from semantic.engine import Consulta
+    return analitico.ejecutar_consulta(
+        modelo,
+        Consulta(dimensiones=dims, metricas=["unidades", "acum_pasado"],
+                 filtros=filtros or []),
+        ContextoUsuario(usuario_id=1, email="a@b.c", rol="administrador")).filas
+
+
+def test_acumulado_pasado_con_el_mes_de_hace_un_anio_sin_datos(monkeypatch,
+                                                              tmp_path):
+    """
+    Noviembre de 2026 contra el acumulado a noviembre de 2025. Ese noviembre no
+    tuvo ventas, asi que su renglon no salia de ningun dato y la ventana de
+    arriba no encontraba nada que leer: salia vacio en vez de 7.
+    """
+    analitico, modelo = _modelo_con_huecos(monkeypatch, tmp_path)
+    nov = [{"campo": "cal.anio_mes", "op": "IN", "valor": [202611]}]
+
+    # El mes lo pone el filtro y no hay desglose.
+    filas = _consultar(analitico, modelo, [], nov)
+    assert len(filas) == 1, filas
+    assert filas[0]["unidades"] == 11 and filas[0]["acum_pasado"] == 7
+
+    # Con sucursal: cada una mira su propio año pasado.
+    filas = {f["suc.nombre"]: f for f in _consultar(
+        analitico, modelo, ["suc.nombre"], nov)}
+    assert filas["Norte"]["acum_pasado"] == 7
+    assert not filas["Sur"]["acum_pasado"]
+
+
+def test_los_meses_agregados_para_calcular_no_salen_en_la_tabla(monkeypatch,
+                                                                tmp_path):
+    """
+    Con los meses a la vista la tabla trae los mismos renglones de siempre —los
+    meses con datos— aunque por dentro se hayan rellenado los de en medio.
+    """
+    analitico, modelo = _modelo_con_huecos(monkeypatch, tmp_path)
+    filas = {f["cal.anio_mes"]: f for f in _consultar(
+        analitico, modelo, ["cal.anio_mes"])}
+    assert set(filas) == {202506, 202509, 202510, 202611}
+    assert filas[202611]["acum_pasado"] == 7
+    assert filas[202510]["acum_pasado"] is None
