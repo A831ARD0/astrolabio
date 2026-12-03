@@ -675,3 +675,48 @@ def test_una_tabla_nombrada_varias_veces_se_nombra_una_vez_en_el_aviso(cliente,
     assert r.status_code == 422, r.text
     detalle = str(r.json()["detail"])
     assert detalle.count("cat_zonas") == 1, detalle
+
+
+def test_conservar_por_junta_la_historia(cliente, cab_admin):
+    """
+    Una foto que solo sabe el estado de hoy, corrida cada día, guarda la última de
+    cada mes: lo de esta corrida reemplaza a su mes y los demás meses se quedan.
+    """
+    import duckdb
+
+    from app.materializar import ruta_salida
+
+    def definicion(sql):
+        return {"nombre": "foto_prueba", "sql": sql, "conservar_por": "mes"}
+
+    r = cliente.post("/api/transformaciones", headers=cab_admin, json={
+        "definicion": definicion(
+            "SELECT '2026-11' AS mes, 1 AS v UNION ALL SELECT '2026-12', 2")})
+    assert r.status_code == 201, r.text
+    id_ = r.json()["id"]
+    assert cliente.post(f"/api/transformaciones/{id_}/ejecutar",
+                        headers=cab_admin).status_code == 200
+
+    # El día siguiente: solo trae diciembre, con otra cifra y una columna nueva.
+    r = cliente.put(f"/api/transformaciones/{id_}", headers=cab_admin, json={
+        "definicion": definicion("SELECT '2026-12' AS mes, 20 AS v, 'x' AS nueva")})
+    assert r.status_code == 200, r.text
+    r = cliente.post(f"/api/transformaciones/{id_}/ejecutar", headers=cab_admin)
+    assert r.status_code == 200, r.text
+    assert r.json()["filas"] == 2
+
+    filas = duckdb.sql(
+        f"SELECT mes, v, nueva FROM read_parquet('{ruta_salida('foto_prueba')}/*.parquet') "
+        "ORDER BY mes").fetchall()
+    assert filas == [("2026-11", 1, None), ("2026-12", 20, "x")]
+
+
+def test_conservar_por_una_columna_que_no_sale_falla_claro(cliente, cab_admin):
+    r = cliente.post("/api/transformaciones", headers=cab_admin, json={
+        "definicion": {"nombre": "foto_mal", "sql": "SELECT 1 AS v",
+                       "conservar_por": "mes"}})
+    assert r.status_code == 201, r.text
+    r = cliente.post(f"/api/transformaciones/{r.json()['id']}/ejecutar",
+                     headers=cab_admin)
+    assert r.status_code == 400
+    assert "conservar_por" in r.text

@@ -257,6 +257,13 @@ class Transformacion(BaseModel):
     # tiene su consulta escrita y obligarla a rearmarla en una interfaz es
     # perder su trabajo.
     sql: str | None = None
+    # Historia que se va juntando: una columna del resultado (p. ej. el mes de una
+    # foto de inventario). Al ejecutar, los valores de esa columna que trae esta
+    # corrida reemplazan a los que ya había, y los demás se conservan. Existe para
+    # los orígenes que solo saben el estado de hoy —existencias, saldos, pedidos
+    # abiertos—: corriendo cada día, el resultado guarda la última foto de cada
+    # mes sin que el origen tenga historia.
+    conservar_por: str | None = Field(default=None, max_length=120)
 
     @model_validator(mode="after")
     def con_origenes_o_con_sql(self):

@@ -576,6 +576,10 @@ function TablaDinamica({
     )
 
   const hayTotales = enMatriz.some((m) => totalesDe(m) !== 'ninguno')
+  // La fila de totales se puede quitar dejando la columna de total: en un estado
+  // mes a mes por sucursal, lo que se lee es el total del año de cada una, no la
+  // suma de todas.
+  const conFilaTotales = hayTotales && widget.fila_de_totales !== false
   const varias = enMatriz.length > 1
   // Aqui el formato va POR METRICA y no por columna: las columnas de la matriz las
   // pone el dato —un mes cada una— y no se pueden formatear de a una.
@@ -652,7 +656,7 @@ function TablaDinamica({
           </tr>
         ))
 
-    const filasTotales = hayTotales
+    const filasTotales = conFilaTotales
       ? filasDe(
           'totales', null,
           (c, m) => {
@@ -840,7 +844,7 @@ function TablaDinamica({
         </thead>
 
         <tbody>
-          {arriba && hayTotales && <tr className="fila-total">{celdasTotales}</tr>}
+          {arriba && conFilaTotales && <tr className="fila-total">{celdasTotales}</tr>}
           {cruce.filas.map((f, i) => {
             const celdasTotalFila = conTotal && hayTotales &&
               enMatriz.map((m) => {
@@ -866,7 +870,7 @@ function TablaDinamica({
                     return (
                       <td key={`${claveCol(c)}|${m}`} className="num"
                           style={estiloCelda(estilos[m], {
-                            ultima: (arriba || !hayTotales) &&
+                            ultima: (arriba || !conFilaTotales) &&
                               i === cruce.filas.length - 1,
                             conFilaDebajo: i < cruce.filas.length - 1,
                           })}>
@@ -889,7 +893,7 @@ function TablaDinamica({
                   return (
                     <td key={`aparte|${m}`} className="num"
                         style={estiloCelda(estilos[m], {
-                          ultima: (arriba || !hayTotales) &&
+                          ultima: (arriba || !conFilaTotales) &&
                             i === cruce.filas.length - 1,
                           conFilaDebajo: i < cruce.filas.length - 1,
                         })}>
@@ -910,7 +914,7 @@ function TablaDinamica({
           })}
         </tbody>
 
-        {!arriba && hayTotales && (
+        {!arriba && conFilaTotales && (
           <tfoot>
             <tr>{celdasTotales}</tr>
           </tfoot>

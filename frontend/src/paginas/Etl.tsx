@@ -490,6 +490,20 @@ export function Etl() {
             intermedia
           </label>
 
+          <label className="chico tenue"
+                 title="Para orígenes que solo saben el estado de hoy (existencias,
+                        saldos): cada corrida reemplaza solo los valores de esta
+                        columna que trae —por ejemplo, el mes de la foto— y conserva
+                        los demás. Vacío: cada corrida reescribe todo."
+                 style={{ display: 'flex', alignItems: 'center', gap: 4,
+                          whiteSpace: 'nowrap' }}>
+            conservar historia por
+            <input className="chico" style={{ width: 110 }} placeholder="columna"
+                   value={d.conservar_por ?? ''}
+                   onChange={(e) =>
+                     setD({ ...d, conservar_por: e.target.value.trim() || null })} />
+          </label>
+
           <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, minWidth: 0 }}>
             <button className="btn" onClick={() => setPegarSql(true)}>
               Pegar SQL

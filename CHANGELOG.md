@@ -7,6 +7,14 @@ versionado es [semántico](https://semver.org/lang/es/).
 
 ### Agregado
 
+- **Conservar la historia de una transformación (`conservar_por`).** Para orígenes que
+  solo saben el estado de hoy (existencias, saldos): cada ejecución reemplaza solo los
+  valores de esa columna que trae —el mes de la foto— y conserva los demás. Corriendo
+  cada día queda la foto de cierre de cada mes.
+
+- **Dinámica sin fila de totales.** La columna de total de cada fila se puede dejar sin
+  el renglón que suma todas las filas.
+
 - **Semáforo de tres colores.** Un segundo umbral, *amarillo desde*, pinta en amarillo
   (◆) lo que no llega al objetivo pero está cerca. Sin él, el semáforo sigue siendo de
   dos colores.
