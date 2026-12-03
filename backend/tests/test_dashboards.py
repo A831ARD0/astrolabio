@@ -524,6 +524,24 @@ def test_una_tabla_dinamica_con_un_solo_desglose_se_rechaza(cliente, cab_admin,
     assert "dos desgloses" in " ".join(r.json()["detail"]["errores"])
 
 
+def test_con_las_cifras_en_filas_basta_el_desglose_de_las_columnas(cliente, cab_admin,
+                                                                   modelo_dash):
+    """
+    Con las cifras en filas, las filas son las metricas: objetivo, real y alcance
+    uno debajo de otro, y una columna por sucursal. No hace falta otro desglose.
+    """
+    r = cliente.post("/api/dashboards", headers=cab_admin,
+                     json=_pivote(modelo_dash,
+                                  dimensiones=["dim_calendario.mes"],
+                                  pivote="dim_calendario.mes",
+                                  metricas_en_filas=True))
+    assert r.status_code == 201, r.text
+    cliente.delete(f"/api/dashboards/{r.json()['id']}", headers=cab_admin)
+    sin_desglose = _pivote(modelo_dash, dimensiones=[], pivote=None, metricas_en_filas=True)
+    r = cliente.post("/api/dashboards", headers=cab_admin, json=sin_desglose)
+    assert r.status_code == 422, r.text
+
+
 def test_una_tabla_dinamica_sin_metrica_se_rechaza(cliente, cab_admin, modelo_dash):
     r = cliente.post("/api/dashboards", headers=cab_admin,
                      json=_pivote(modelo_dash, metricas=[]))

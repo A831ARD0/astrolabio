@@ -164,7 +164,13 @@ function WidgetDatos({
   // en un cambio de cifras ajenas.
   const propias = (clave: string) =>
     (widget[clave] as Record<string, string> | undefined) ?? {}
-  const etiquetaDe = (c: string) => propias('etiquetas')[c]?.trim() || etiquetaModelo(c)
+  // Una etiqueta de solo espacios deja el encabezado en blanco a propósito (Qlik tiene
+  // columnas así); vacía o sin poner, manda la del modelo.
+  const etiquetaDe = (c: string) => {
+    const propia = propias('etiquetas')[c]
+    if (typeof propia === 'string' && propia !== '' && propia.trim() === '') return ''
+    return propia?.trim() || etiquetaModelo(c)
+  }
   const formatoDe = (m: string) =>
     (propias('formatos')[m] as Formato | undefined) ?? formatoModelo(m)
   const semDe = (m: string) =>
@@ -503,8 +509,11 @@ function TablaDinamica({
     ? String(widget.pivote)
     : dims[dims.length - 1]!
   const dimsFila = dims.filter((d) => d !== pivote)
+  // Con las cifras en filas, las filas son las métricas y basta el desglose que se
+  // abre a lo ancho.
+  const enFilas = widget.metricas_en_filas === true
 
-  if (dimsFila.length === 0 || metricas.length === 0) {
+  if ((dimsFila.length === 0 && !enFilas) || dims.length === 0 || metricas.length === 0) {
     return (
       <div className="vacio chico">
         Una tabla dinámica necesita dos desgloses —uno en las filas y otro que se
@@ -616,12 +625,15 @@ function TablaDinamica({
   // —inventario, objetivo, reservas, uno debajo de otro, mes a mes— en vez de
   // repetir el juego de métricas debajo de cada mes.
   // ------------------------------------------------------------------------- //
-  if (widget.metricas_en_filas === true) {
+  if (enFilas) {
     // Las de fuera de las columnas no tienen mes: su única cifra va en la columna
     // de total, que por eso se pone aunque no haya otra cosa que totalizar.
     const todas = [...enMatriz, ...aparte]
     const conColTotal = (conTotal && hayTotales) || aparte.length > 0
-    const etiquetaCifras = String(widget.etiqueta_metricas ?? '').trim() || 'Cifra'
+    // Sin poner, «Cifra»; puesta en blanco, la esquina queda vacía (como en Qlik).
+    const etiquetaCifras = widget.etiqueta_metricas === undefined
+      ? 'Cifra'
+      : String(widget.etiqueta_metricas).trim()
     const celdaTotal = (valor: number | null, m: string, clase = 'num total') => (
       <td key={`total|${m}`} className={clase}>
         {valor === null ? '—' : formatear(valor, formatoDe(m))}

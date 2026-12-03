@@ -1696,7 +1696,7 @@ debajo de cada desglose y los meses quedan a lo ancho: inventario, objetivo y re
 uno debajo de otro, mes a mes, como un estado de cuenta. El encabezado de la columna de
 los nombres de las cifras se escribe en *Encabezado de la columna de cifras*. Las
 métricas de *Fuera de las columnas* salen como filas con su única cifra en la columna
-de total.
+de total. Con las cifras en filas basta un solo desglose, el que se abre a lo ancho: objetivo, real y alcance uno debajo de otro y una columna por sucursal.
 
 **Totales al principio.** Con *Totales al principio* (en las tablas y en las dinámicas)
 la fila de totales va arriba, como primera fila, y en una dinámica la columna de total

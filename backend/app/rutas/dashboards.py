@@ -241,12 +241,15 @@ def _revisar_widgets(definicion: DefinicionDashboard) -> None:
 
         # Una tabla dinamica cruza dos desgloses: uno en las filas y otro que se
         # abre en columnas. Con uno solo no hay nada que cruzar, y lo que se queria
-        # era una tabla normal.
+        # era una tabla normal. La excepcion son las cifras en filas: ahi las filas
+        # son las metricas, y basta el desglose que se abre a lo ancho (objetivo,
+        # real y alcance, una columna por sucursal).
         if w.tipo == "tabla_dinamica":
             if not w.metricas:
                 errores.append(f"La tabla dinamica '{w.titulo or w.id}' necesita al "
                                f"menos una metrica.")
-            if len(w.dimensiones) < 2:
+            en_filas = getattr(w, "metricas_en_filas", None) is True
+            if len(w.dimensiones) < (1 if en_filas else 2):
                 errores.append(f"La tabla dinamica '{w.titulo or w.id}' necesita dos "
                                f"desgloses: uno para las filas y otro que se abra en "
                                f"columnas.")
