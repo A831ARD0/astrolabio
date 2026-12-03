@@ -7,6 +7,10 @@ versionado es [semántico](https://semver.org/lang/es/).
 
 ### Agregado
 
+- **Dinámica de un solo desglose con las cifras en filas.** Con *Cifras en filas* las filas son las métricas, así que basta el desglose que se abre a lo ancho: objetivo, real y alcance uno debajo de otro y una columna por sucursal. Un encabezado de cifras puesto en blanco deja la esquina vacía.
+
+- **Encabezado en blanco.** Una etiqueta de columna hecha solo de espacios deja el encabezado vacío, como algunas columnas de Qlik; vacía o sin poner sigue mandando la del modelo.
+
 - **Conservar la historia de una transformación (`conservar_por`).** Para orígenes que
   solo saben el estado de hoy (existencias, saldos): cada ejecución reemplaza solo los
   valores de esa columna que trae —el mes de la foto— y conserva los demás. Corriendo
