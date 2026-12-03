@@ -1627,7 +1627,7 @@ acentos y por trozos en cualquier orden, así que `logro unid` encuentra
 «% Logro Unidades». Lo que ya está elegido no desaparece al buscar; si lo hiciera, no
 habría forma de quitarlo sin acordarse de cómo se llamaba.
 
-### Semáforos: la flecha verde o roja
+### Semáforos: la flecha verde, amarilla o roja
 
 En las propiedades de una columna, **Semáforo → Poner semáforo**. Se compara contra
 un **objetivo fijo** (45 días, 100 %, 0) o contra **otra columna del mismo widget**
@@ -1642,6 +1642,12 @@ Esa segunda opción es la razón de que la dirección se declare en vez de adivi
 el peor número de la tabla, y un semáforo que pintara verde hacia arriba lo pondría en
 verde. Si la columna es un porcentaje, el objetivo se escribe **como se ve** —`100`,
 no `1`—.
+
+**El amarillo.** Con un segundo umbral, *amarillo desde*, el semáforo tiene tres
+colores: verde al pasar el objetivo, amarillo (◆) entre los dos umbrales y rojo antes.
+Con objetivo 100 % y amarillo desde 90 %, un 95 % sale amarillo y un 80 % rojo. Si
+menos es mejor, el amarillo va por encima del objetivo. Vacío, el semáforo es de dos
+colores. Sólo contra un objetivo fijo.
 
 Se puede mostrar la flecha, el fondo, o los dos. **Siempre hay flecha además de
 color**: uno de cada doce hombres no distingue verde de rojo, y una cifra que solo se
@@ -1667,6 +1673,17 @@ aparece una columna **Total** por fila, que se puede quitar.
 
 **Una celda vacía se queda en blanco, no en cero.** No es lo mismo «ese mes no hubo
 ninguno» que «no hay dato para ese mes»: un cero afirma algo que el dato no dice.
+
+**Cifras en filas.** Con *Cifras en filas* marcado, cada métrica va en su propia fila
+debajo de cada desglose y los meses quedan a lo ancho: inventario, objetivo y reservas
+uno debajo de otro, mes a mes, como un estado de cuenta. El encabezado de la columna de
+los nombres de las cifras se escribe en *Encabezado de la columna de cifras*. Las
+métricas de *Fuera de las columnas* salen como filas con su única cifra en la columna
+de total.
+
+**Totales al principio.** Con *Totales al principio* (en las tablas y en las dinámicas)
+la fila de totales va arriba, como primera fila, y en una dinámica la columna de total
+va a la izquierda, antes de los meses. Es como los pone Qlik.
 
 Dos cosas que conviene saber:
 
@@ -1723,7 +1740,8 @@ Cada columna se abre con `▸` y tiene sus propias propiedades:
   vocabulario a nadie más.
 - **Formato.** Entero, con decimales, moneda o porcentaje. El del modelo viene
   marcado como «(del modelo)», y si lo eliges vuelve a seguir al modelo.
-- **Fila de totales** (en las tablas). Suma, promedio o sin total.
+- **Fila de totales** (en las tablas). Suma, promedio, calculado por el motor o sin
+  total.
 
 Sobre los totales: se ponen solos **suma** en dinero y en conteos, y **sin total** en
 porcentajes y en cifras con decimales. No es pereza: la suma de cuarenta porcentajes
@@ -1731,9 +1749,12 @@ no significa nada, y una cifra con decimales casi siempre es un promedio o una r
 así que sumarla daría un número que parece bueno y no lo es. Se puede forzar la suma
 —la pantalla te deja y te dice por qué no deberías—, pero el total correcto de un
 logro se calcula con una métrica que divida los dos totales, no sumando los
-porcentajes de cada fila.
+porcentajes de cada fila. Eso es **calculado por el motor**: la misma métrica sin
+ningún desglose y con los mismos filtros, que para un logro es el logro del total. Es
+el total de Qlik y de Power BI. Cuesta una consulta más por tabla, y cuenta todas las
+filas aunque la tabla esconda las vacías. Lleva el semáforo de la columna.
 
-El total es de **las filas que se trajeron**. Si el widget tiene un máximo de filas y
+El total sumado o promediado es de **las filas que se trajeron**. Si el widget tiene un máximo de filas y
 se alcanzó, es el total de ésas.
 
 ### «Faltan filas»

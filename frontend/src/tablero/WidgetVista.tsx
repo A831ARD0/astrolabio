@@ -13,7 +13,7 @@
  * detrás de un `if`.
  */
 
-import type { CSSProperties } from 'react'
+import type { CSSProperties, ReactElement } from 'react'
 import { useCampos } from '../api/hooks'
 import { useOrden } from '../comunes/orden'
 import { Th } from '../comunes/Th'
@@ -21,7 +21,8 @@ import type { ResultadoConsulta, Widget } from '../api/tipos'
 import { Grafico } from './Grafico'
 import { PanelFiltros } from './PanelFiltros'
 import type { FilasVacias } from './pivote'
-import { claveCol, claveFila, cruzar, filaVacia } from './pivote'
+import { claveCol, claveFila, cruzar, filaVacia, ordenarFilas } from './pivote'
+import type { RangosDeFilas } from './pivote'
 import {
   type EstiloColumna,
   estiloCabecera,
@@ -282,6 +283,10 @@ function WidgetDatos({
         {encabezado}
         <Tabla datos={datos.data} etiquetaDe={etiquetaDe} formatoDe={formatoDe}
                metricas={widget.metricas} semDe={semDe}
+               dimensiones={widget.dimensiones ?? []}
+               rangos={datos.rangosFilas}
+               filaTotal={datos.filaTotal}
+               totalesArriba={widget.totales_arriba === true}
                filasVacias={widget.filas_vacias as FilasVacias | undefined}
                altoFila={widget.alto_fila}
                // Aparte del semáforo: uno dice algo del dato y cambia por fila, esto
@@ -304,6 +309,7 @@ function WidgetDatos({
           datos={datos.data}
           filasSueltas={datos.data.filas_sueltas}
           ordenColumnas={datos.data.orden_pivote}
+          rangos={datos.rangosFilas}
           etiquetaDe={etiquetaDe}
           formatoDe={formatoDe}
           semDe={semDe}
@@ -466,6 +472,7 @@ function TablaDinamica({
   datos,
   filasSueltas,
   ordenColumnas,
+  rangos,
   etiquetaDe,
   formatoDe,
   semDe,
@@ -473,6 +480,8 @@ function TablaDinamica({
 }: {
   widget: Widget
   datos: ResultadoConsulta
+  /** El orden de los desgloses de fila que lo tienen. Ver `ordenarFilas`. */
+  rangos?: RangosDeFilas
   /**
    * Las filas de la consulta SIN la dimensión de columnas, para las métricas que no
    * se abren en meses. Vienen del motor y no de cruzar lo que ya bajó: ver
@@ -549,6 +558,8 @@ function TablaDinamica({
       ]
       return !filaVacia(valores, criterio)
     })
+  cruce.filas = ordenarFilas(cruce.filas, dimsFila,
+                             (f, d) => f.claves[dimsFila.indexOf(d)], rangos)
 
   /** El total de una métrica a lo largo de una fila. */
   const totalFila = (fila: (typeof cruce.filas)[number], m: string) =>
@@ -569,19 +580,222 @@ function TablaDinamica({
   // Aqui el formato va POR METRICA y no por columna: las columnas de la matriz las
   // pone el dato —un mes cada una— y no se pueden formatear de a una.
   const estilos = (widget.estilos as Record<string, EstiloColumna> | undefined) ?? {}
+  // Los totales al principio —la fila arriba y la columna a la izquierda— o al
+  // final. Es cuestión de cómo se lee el informe: Qlik, por ejemplo, los pone
+  // arriba, y quien viene de ahí busca ahí el total.
+  const arriba = widget.totales_arriba === true
+
+  /** El total de una métrica sobre toda la matriz: todas las filas y columnas. */
+  const totalGeneral = (m: string) =>
+    totalizar(
+      cruce.filas.flatMap((f) =>
+        cruce.columnas.map((c) => f.celdas.get(claveCol(c))?.[m])),
+      totalesDe(m),
+    )
+  const totalAparte = (m: string) =>
+    totalizar(
+      cruce.filas.map((f) => porFilaSuelta.get(claveFila(f.claves))?.[m]),
+      totalesDe(m),
+    )
+
+  const avisoOrden = cruce.ordenDeLlegada && cruce.columnas.length > 2 && (
+    <div className="aviso-orden chico">
+      Las columnas van en el orden en que el modelo devuelve «{etiquetaDe(pivote)}»,
+      que para texto es alfabético. Si necesitas orden cronológico, abre en columnas
+      una columna numérica (el mes como número, o año-mes).
+    </div>
+  )
+
+  // ------------------------------------------------------------------------- //
+  // Cifras en filas: una fila por métrica debajo de cada desglose, y los valores
+  // de la columna que se abre a lo ancho. Es la forma de leer un estado de cuenta
+  // —inventario, objetivo, reservas, uno debajo de otro, mes a mes— en vez de
+  // repetir el juego de métricas debajo de cada mes.
+  // ------------------------------------------------------------------------- //
+  if (widget.metricas_en_filas === true) {
+    // Las de fuera de las columnas no tienen mes: su única cifra va en la columna
+    // de total, que por eso se pone aunque no haya otra cosa que totalizar.
+    const todas = [...enMatriz, ...aparte]
+    const conColTotal = (conTotal && hayTotales) || aparte.length > 0
+    const etiquetaCifras = String(widget.etiqueta_metricas ?? '').trim() || 'Cifra'
+    const celdaTotal = (valor: number | null, m: string, clase = 'num total') => (
+      <td key={`total|${m}`} className={clase}>
+        {valor === null ? '—' : formatear(valor, formatoDe(m))}
+      </td>
+    )
+    const encabezadoTotal = conColTotal && (
+      <th key="total" className="num grupo total">Total</th>
+    )
+    const filasDe = (
+      clave: string,
+      claves: unknown[] | null,
+      celda: (c: unknown, m: string) => ReactElement,
+      total: (m: string) => ReactElement,
+      esTotal: boolean,
+    ) =>
+      todas
+        .filter((m) => !esTotal || totalesDe(m) !== 'ninguno' || aparte.includes(m))
+        .map((m, k, lista) => (
+          <tr key={`${clave}|${m}`} className={esTotal ? 'fila-total' : undefined}>
+            {k === 0 &&
+              (claves ?? dimsFila.map(() => null)).map((v, j) => (
+                <td key={j} className="fija" rowSpan={lista.length}>
+                  {esTotal
+                    ? (j === 0 ? 'Totales' : '')
+                    : v === null || v === undefined ? '—' : String(v)}
+                </td>
+              ))}
+            <td className="fija" style={estiloCabecera(estilos[m])}>{etiquetaDe(m)}</td>
+            {arriba && conColTotal && total(m)}
+            {cruce.columnas.map((c) => celda(c, m))}
+            {!arriba && conColTotal && total(m)}
+          </tr>
+        ))
+
+    const filasTotales = hayTotales
+      ? filasDe(
+          'totales', null,
+          (c, m) => {
+            const t = aparte.includes(m) ? null : totalColumna(c, m)
+            return (
+              <td key={claveCol(c)} className="num" style={estiloTotal(estilos[m])}>
+                {aparte.includes(m) ? '' : t === null ? '—' : formatear(t, formatoDe(m))}
+              </td>
+            )
+          },
+          (m) => celdaTotal(aparte.includes(m) ? totalAparte(m) : totalGeneral(m), m),
+          true,
+        )
+      : []
+
+    return (
+      <div className="tabla-envoltura pivote" style={{ height: '100%', border: 0 }}>
+        {avisoOrden}
+        <table className="datos" style={altoDeFila(widget.alto_fila)}>
+          <thead>
+            <tr>
+              {dimsFila.map((d) => (
+                <th key={d} className="fija" title={d}>{etiquetaDe(d)}</th>
+              ))}
+              <th className="fija">{etiquetaCifras}</th>
+              {arriba && encabezadoTotal}
+              {cruce.columnas.map((c) => (
+                <th key={claveCol(c)} className="num grupo">
+                  {c === null || c === undefined ? '—' : String(c)}
+                </th>
+              ))}
+              {!arriba && encabezadoTotal}
+            </tr>
+          </thead>
+          <tbody>
+            {arriba && filasTotales}
+            {cruce.filas.flatMap((f, i) =>
+              filasDe(
+                `f${i}`, f.claves,
+                (c, m) => {
+                  const celda = f.celdas.get(claveCol(c))
+                  const v = aparte.includes(m) ? undefined : celda?.[m]
+                  return (
+                    <td key={claveCol(c)} className="num">
+                      {v === undefined ? '' : (
+                        <Cifra valor={v} formato={formatoDe(m)} sem={semDe(m)}
+                               fila={celda} />
+                      )}
+                    </td>
+                  )
+                },
+                (m) => {
+                  if (!aparte.includes(m)) return celdaTotal(totalFila(f, m), m)
+                  const suelta = porFilaSuelta.get(claveFila(f.claves))
+                  const v = suelta?.[m]
+                  return (
+                    <td key={`total|${m}`} className="num total">
+                      {esNumero(v) ? (
+                        <Cifra valor={v as number} formato={formatoDe(m)}
+                               sem={semDe(m)} fila={suelta} />
+                      ) : '—'}
+                    </td>
+                  )
+                },
+                false,
+              ),
+            )}
+            {!arriba && filasTotales}
+          </tbody>
+        </table>
+      </div>
+    )
+  }
+
+  // La columna de total (encabezados y celdas), que va antes o después de los
+  // meses según `arriba`.
+  const thTotalArriba = conTotal && hayTotales && (
+    <th key="total" colSpan={enMatriz.length} rowSpan={1} className="num grupo total">
+      Total
+    </th>
+  )
+  const thsTotalSub = conTotal && hayTotales &&
+    enMatriz.map((m) => (
+      <th key={`total|${m}`} className="num sub total">
+        {etiquetaDe(m)}
+      </th>
+    ))
+
+  // La fila de totales. Una sola definición: va en el pie o como primera fila.
+  const celdasTotales = (
+    <>
+      {dimsFila.map((d, i) => (
+        <td key={d} className="fija">
+          {i === 0 ? 'Totales' : ''}
+        </td>
+      ))}
+      {arriba && conTotal && enMatriz.map((m) => {
+        const t = totalGeneral(m)
+        return (
+          <td key={`total|${m}`} className="num total">
+            {t === null ? '—' : formatear(t, formatoDe(m))}
+          </td>
+        )
+      })}
+      {cruce.columnas.map((c) =>
+        enMatriz.map((m) => {
+          const t = totalColumna(c, m)
+          return (
+            <td key={`${claveCol(c)}|${m}`} className="num"
+                style={estiloTotal(estilos[m])}>
+              {t === null ? '—' : formatear(t, formatoDe(m))}
+            </td>
+          )
+        }),
+      )}
+      {!arriba && conTotal && enMatriz.map((m) => {
+        const t = totalGeneral(m)
+        return (
+          <td key={`total|${m}`} className="num total">
+            {t === null ? '—' : formatear(t, formatoDe(m))}
+          </td>
+        )
+      })}
+      {/* El pie de las columnas de aparte. Sin esto la fila de totales
+          quedaría corta y las columnas se desalinearían por la derecha. */}
+      {aparte.map((m) => {
+        const t = totalAparte(m)
+        return (
+          <td key={`aparte|${m}`} className="num"
+              style={estiloTotal(estilos[m])}>
+            {t === null ? '—' : formatear(t, formatoDe(m))}
+          </td>
+        )
+      })}
+    </>
+  )
 
   return (
     <div className="tabla-envoltura pivote" style={{ height: '100%', border: 0 }}>
       {/* Un mes guardado como nombre sale alfabético: abril, agosto, diciembre. Eso
           no es un orden, es un error que parece un orden, así que se dice en vez de
           dejar que alguien lea la matriz de izquierda a derecha creyendo otra cosa. */}
-      {cruce.ordenDeLlegada && cruce.columnas.length > 2 && (
-        <div className="aviso-orden chico">
-          Las columnas van en el orden en que el modelo devuelve «{etiquetaDe(pivote)}»,
-          que para texto es alfabético. Si necesitas orden cronológico, abre en columnas
-          una columna numérica (el mes como número, o año-mes).
-        </div>
-      )}
+      {avisoOrden}
       <table className="datos" style={altoDeFila(widget.alto_fila)}>
         <thead>
           <tr>
@@ -590,17 +804,13 @@ function TablaDinamica({
                 {etiquetaDe(d)}
               </th>
             ))}
+            {arriba && thTotalArriba}
             {cruce.columnas.map((c) => (
               <th key={claveCol(c)} colSpan={enMatriz.length} className="num grupo">
                 {c === null || c === undefined ? '—' : String(c)}
               </th>
             ))}
-            {conTotal && hayTotales && (
-              <th colSpan={enMatriz.length} rowSpan={varias ? 1 : 1}
-                  className="num grupo total">
-                Total
-              </th>
-            )}
+            {!arriba && thTotalArriba}
             {/* Las que van una sola vez. Con su propio nombre en la cabecera de
                 arriba: no pertenecen a ningún mes, y ponerlas debajo de uno sería
                 decir que sí. */}
@@ -615,6 +825,7 @@ function TablaDinamica({
               ya está en el título del widget. */}
           {varias && (
             <tr>
+              {arriba && thsTotalSub}
               {cruce.columnas.map((c) =>
                 enMatriz.map((m) => (
                   <th key={`${claveCol(c)}|${m}`} className="num sub"
@@ -623,131 +834,85 @@ function TablaDinamica({
                   </th>
                 )),
               )}
-              {conTotal &&
-                hayTotales &&
-                enMatriz.map((m) => (
-                  <th key={`total|${m}`} className="num sub total">
-                    {etiquetaDe(m)}
-                  </th>
-                ))}
+              {!arriba && thsTotalSub}
             </tr>
           )}
         </thead>
 
         <tbody>
-          {cruce.filas.map((f, i) => (
-            <tr key={i}>
-              {f.claves.map((v, j) => (
-                <td key={j} className="fija">
-                  {v === null || v === undefined ? '—' : String(v)}
-                </td>
-              ))}
-              {cruce.columnas.map((c) =>
-                enMatriz.map((m) => {
-                  const celda = f.celdas.get(claveCol(c))
-                  const v = celda?.[m]
-                  return (
-                    <td key={`${claveCol(c)}|${m}`} className="num"
-                        style={estiloCelda(estilos[m], {
-                          ultima: !hayTotales && i === cruce.filas.length - 1,
-                          conFilaDebajo: i < cruce.filas.length - 1,
-                        })}>
-                      {v === undefined ? (
-                        ''
-                      ) : (
-                        // La fila del semaforo es la CELDA: comparar contra otra
-                        // metrica del mismo mes, no contra el total de la fila.
-                        <Cifra valor={v} formato={formatoDe(m)} sem={semDe(m)}
-                               fila={celda} />
-                      )}
-                    </td>
-                  )
-                }),
-              )}
-              {conTotal &&
-                hayTotales &&
-                enMatriz.map((m) => {
-                  const t = totalFila(f, m)
-                  return (
-                    <td key={`total|${m}`} className="num total">
-                      {t === null ? '—' : formatear(t, formatoDe(m))}
-                    </td>
-                  )
-                })}
-              {aparte.map((m) => {
-                const suelta = porFilaSuelta.get(claveFila(f.claves))
-                const v = suelta?.[m]
+          {arriba && hayTotales && <tr className="fila-total">{celdasTotales}</tr>}
+          {cruce.filas.map((f, i) => {
+            const celdasTotalFila = conTotal && hayTotales &&
+              enMatriz.map((m) => {
+                const t = totalFila(f, m)
                 return (
-                  <td key={`aparte|${m}`} className="num"
-                      style={estiloCelda(estilos[m], {
-                        ultima: !hayTotales && i === cruce.filas.length - 1,
-                        conFilaDebajo: i < cruce.filas.length - 1,
-                      })}>
-                    {esNumero(v) ? (
-                      // El semáforo compara contra la fila de SU consulta, la que no
-                      // lleva mes: contra las celdas de los meses no significaría lo
-                      // mismo.
-                      <Cifra valor={v as number} formato={formatoDe(m)} sem={semDe(m)}
-                             fila={suelta} />
-                    ) : (
-                      ''
-                    )}
-                  </td>
-                )
-              })}
-            </tr>
-          ))}
-        </tbody>
-
-        {hayTotales && (
-          <tfoot>
-            <tr>
-              {dimsFila.map((d, i) => (
-                <td key={d} className="fija">
-                  {i === 0 ? 'Totales' : ''}
-                </td>
-              ))}
-              {cruce.columnas.map((c) =>
-                enMatriz.map((m) => {
-                  const t = totalColumna(c, m)
-                  return (
-                    <td key={`${claveCol(c)}|${m}`} className="num"
-                        style={estiloTotal(estilos[m])}>
-                      {t === null ? '—' : formatear(t, formatoDe(m))}
-                    </td>
-                  )
-                }),
-              )}
-              {conTotal &&
-                enMatriz.map((m) => {
-                  const t = totalizar(
-                    cruce.filas.flatMap((f) =>
-                      cruce.columnas.map((c) => f.celdas.get(claveCol(c))?.[m]),
-                    ),
-                    totalesDe(m),
-                  )
-                  return (
-                    <td key={`total|${m}`} className="num total">
-                      {t === null ? '—' : formatear(t, formatoDe(m))}
-                    </td>
-                  )
-                })}
-              {/* El pie de las columnas de aparte. Sin esto la fila de totales
-                  quedaría corta y las columnas se desalinearían por la derecha. */}
-              {aparte.map((m) => {
-                const t = totalizar(
-                  cruce.filas.map(
-                    (f) => porFilaSuelta.get(claveFila(f.claves))?.[m]),
-                  totalesDe(m),
-                )
-                return (
-                  <td key={`aparte|${m}`} className="num"
-                      style={estiloTotal(estilos[m])}>
+                  <td key={`total|${m}`} className="num total">
                     {t === null ? '—' : formatear(t, formatoDe(m))}
                   </td>
                 )
-              })}
-            </tr>
+              })
+            return (
+              <tr key={i}>
+                {f.claves.map((v, j) => (
+                  <td key={j} className="fija">
+                    {v === null || v === undefined ? '—' : String(v)}
+                  </td>
+                ))}
+                {arriba && celdasTotalFila}
+                {cruce.columnas.map((c) =>
+                  enMatriz.map((m) => {
+                    const celda = f.celdas.get(claveCol(c))
+                    const v = celda?.[m]
+                    return (
+                      <td key={`${claveCol(c)}|${m}`} className="num"
+                          style={estiloCelda(estilos[m], {
+                            ultima: (arriba || !hayTotales) &&
+                              i === cruce.filas.length - 1,
+                            conFilaDebajo: i < cruce.filas.length - 1,
+                          })}>
+                        {v === undefined ? (
+                          ''
+                        ) : (
+                          // La fila del semaforo es la CELDA: comparar contra otra
+                          // metrica del mismo mes, no contra el total de la fila.
+                          <Cifra valor={v} formato={formatoDe(m)} sem={semDe(m)}
+                                 fila={celda} />
+                        )}
+                      </td>
+                    )
+                  }),
+                )}
+                {!arriba && celdasTotalFila}
+                {aparte.map((m) => {
+                  const suelta = porFilaSuelta.get(claveFila(f.claves))
+                  const v = suelta?.[m]
+                  return (
+                    <td key={`aparte|${m}`} className="num"
+                        style={estiloCelda(estilos[m], {
+                          ultima: (arriba || !hayTotales) &&
+                            i === cruce.filas.length - 1,
+                          conFilaDebajo: i < cruce.filas.length - 1,
+                        })}>
+                      {esNumero(v) ? (
+                        // El semáforo compara contra la fila de SU consulta, la que
+                        // no lleva mes: contra las celdas de los meses no
+                        // significaría lo mismo.
+                        <Cifra valor={v as number} formato={formatoDe(m)}
+                               sem={semDe(m)} fila={suelta} />
+                      ) : (
+                        ''
+                      )}
+                    </td>
+                  )
+                })}
+              </tr>
+            )
+          })}
+        </tbody>
+
+        {!arriba && hayTotales && (
+          <tfoot>
+            <tr>{celdasTotales}</tr>
           </tfoot>
         )}
       </table>
@@ -765,8 +930,23 @@ function Tabla({
   estilos,
   filasVacias,
   altoFila,
+  dimensiones,
+  rangos,
+  filaTotal,
+  totalesArriba,
 }: {
   datos: ResultadoConsulta
+  /** Los desgloses del widget, para ordenar las filas. */
+  dimensiones: string[]
+  /** El orden de los desgloses que lo tienen. Ver `ordenarFilas`. */
+  rangos?: RangosDeFilas
+  /**
+   * Las métricas calculadas por el motor sin ningún desglose: el total de las que
+   * piden `motor`. Ver `useTotalDelMotor`.
+   */
+  filaTotal?: Record<string, unknown>
+  /** La fila de totales como primera fila, en vez de al pie. */
+  totalesArriba?: boolean
   etiquetaDe: (c: string) => string
   formatoDe: (m: string) => Formato
   metricas: string[]
@@ -783,13 +963,51 @@ function Tabla({
   const visibles = (filasVacias && filasVacias !== 'mostrar')
     ? datos.filas.filter((f) => !filaVacia(metricas.map((m) => f[m]), filasVacias))
     : datos.filas
-  const orden = useOrden(visibles, (f, c) => f[c])
+  // El orden de partida: el del modelo para los desgloses que lo dicen. Encima,
+  // quien lee puede seguir ordenando por cualquier columna.
+  const base = ordenarFilas(visibles,
+                            dimensiones.filter((d) => datos.columnas.includes(d)),
+                            (f, d) => f[d], rangos)
+  const orden = useOrden(base, (f, c) => f[c])
 
   // El total es de las filas que se trajeron, no del universo: si el widget tiene
   // un máximo de filas y se alcanzó, esto suma esas. Se dice en el pie.
-  const totales = metricas.map((m) => totalizar(visibles.map((f) => f[m]),
-                                                totalesDe(m)))
-  const hayTotales = totales.some((t) => t !== null)
+  // Con `motor` no se suma nada: es la métrica calculada sin desglose, que para un
+  // porcentaje es el único total que significa algo (el logro del total, no la
+  // suma de los logros).
+  const totales = metricas.map((m) => {
+    if (totalesDe(m) !== 'motor') return totalizar(visibles.map((f) => f[m]),
+                                                   totalesDe(m))
+    const v = filaTotal?.[m]
+    return esNumero(v) ? (v as number) : null
+  })
+  const hayTotales = metricas.some((m) => totalesDe(m) !== 'ninguno')
+    && totales.some((t) => t !== null)
+  const ultimaDeDatos = (i: number) =>
+    (totalesArriba || !hayTotales) && i === orden.filas.length - 1
+
+  const celdasTotales = datos.columnas.map((c, i) => {
+    if (!metricas.includes(c)) {
+      // La primera columna de desglose lleva el rótulo; las demás,
+      // nada: repetir «Totales» no informa.
+      return (
+        <td key={c} style={estiloTotal(estilos[c])}>
+          {i === 0 ? 'Totales' : ''}
+        </td>
+      )
+    }
+    const t = totales[metricas.indexOf(c)]
+    // El semáforo también se lee en el total: el logro del total es el que más se
+    // mira, y sin color sería la única cifra de la columna que no se puede leer
+    // de un vistazo.
+    return (
+      <td key={c} className="num" style={estiloTotal(estilos[c])}>
+        {t === null ? '—' : totalesDe(c) === 'motor' ? (
+          <Cifra valor={t} formato={formatoDe(c)} sem={semDe(c)} fila={filaTotal} />
+        ) : formatear(t, formatoDe(c))}
+      </td>
+    )
+  })
 
 
   return (
@@ -812,6 +1030,7 @@ function Tabla({
           </tr>
         </thead>
         <tbody>
+          {totalesArriba && hayTotales && <tr className="fila-total">{celdasTotales}</tr>}
           {orden.filas.map((f, i) => (
             <tr key={i}>
               {datos.columnas.map((c) => (
@@ -824,7 +1043,7 @@ function Tabla({
                   // El sitio de la celda decide los lados del marco: «abajo» es el
                   // final de la columna, que es la fila de totales cuando la hay.
                   style={estiloCelda(estilos[c], {
-                    ultima: !hayTotales && i === orden.filas.length - 1,
+                    ultima: ultimaDeDatos(i),
                     conFilaDebajo: i < orden.filas.length - 1,
                   })}
                 >
@@ -838,27 +1057,9 @@ function Tabla({
             </tr>
           ))}
         </tbody>
-        {hayTotales && (
+        {!totalesArriba && hayTotales && (
           <tfoot>
-            <tr>
-              {datos.columnas.map((c, i) => {
-                if (!metricas.includes(c)) {
-                  // La primera columna de desglose lleva el rótulo; las demás,
-                  // nada: repetir «Totales» no informa.
-                  return (
-                    <td key={c} style={estiloTotal(estilos[c])}>
-                      {i === 0 ? 'Totales' : ''}
-                    </td>
-                  )
-                }
-                const t = totales[metricas.indexOf(c)]
-                return (
-                  <td key={c} className="num" style={estiloTotal(estilos[c])}>
-                    {t === null ? '—' : formatear(t, formatoDe(c))}
-                  </td>
-                )
-              })}
-            </tr>
+            <tr>{celdasTotales}</tr>
           </tfoot>
         )}
       </table>
