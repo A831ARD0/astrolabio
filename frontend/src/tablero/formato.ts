@@ -27,7 +27,13 @@ const PORCENTAJE = new Intl.NumberFormat('es-MX', {
 export type Formato = 'moneda' | 'entero' | 'porcentaje' | 'numero'
 
 /** Qué poner en la fila de totales de una columna. */
-export type Total = 'suma' | 'promedio' | 'ninguno'
+/**
+ * `motor`: la métrica calculada por el motor sin ningún desglose, con los mismos
+ * filtros. Es el total que da una herramienta como Qlik o Power BI, y el único que
+ * vale para un porcentaje o una razón: el logro del total, no la suma de logros.
+ * Cuesta una consulta más por tabla. Sólo en las tablas.
+ */
+export type Total = 'suma' | 'promedio' | 'ninguno' | 'motor'
 
 /**
  * El total que se pone solo.
@@ -44,7 +50,8 @@ export function totalPorOmision(formato: Formato): Total {
 
 /** Aplica la función de totales a los valores de una columna. */
 export function totalizar(valores: unknown[], como: Total): number | null {
-  if (como === 'ninguno') return null
+  // `motor` no se calcula aquí: lo trae su propia consulta.
+  if (como === 'ninguno' || como === 'motor') return null
   const nums = valores.filter(esNumero)
   if (nums.length === 0) return null
   const suma = nums.reduce((a, b) => a + b, 0)

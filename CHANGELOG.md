@@ -7,6 +7,28 @@ versionado es [semántico](https://semver.org/lang/es/).
 
 ### Agregado
 
+- **Semáforo de tres colores.** Un segundo umbral, *amarillo desde*, pinta en amarillo
+  (◆) lo que no llega al objetivo pero está cerca. Sin él, el semáforo sigue siendo de
+  dos colores.
+
+- **Las filas de una tabla siguen el orden del modelo.** Un desglose con «ordenar por»
+  (`ordenar_por` en el modelo, o `orden_por` en el widget) ordena las filas por esa
+  columna, en las tablas y en las filas de las dinámicas: un catálogo sale en el orden
+  del catálogo y los meses en orden de calendario, no alfabético. Los demás desgloses
+  conservan el orden del motor, y quien lee puede seguir ordenando por cualquier
+  columna.
+
+- **Total calculado por el motor.** Una columna de una tabla puede tener como total la
+  métrica calculada sin desglose, con los mismos filtros: el logro del total y no la
+  suma de los logros. Es el total de Qlik y de Power BI.
+
+- **Totales al principio.** En tablas y dinámicas, la fila de totales puede ir arriba
+  y, en una dinámica, la columna de total a la izquierda.
+
+- **Cifras en filas en la tabla dinámica.** Cada métrica en su propia fila y los meses a
+  lo ancho, como un estado de cuenta, en vez de repetir todas las métricas debajo de
+  cada mes.
+
 - **Una columna que tienen varios hechos se lee de cada uno.** Si el desglose o un
   filtro usa la columna de otro hecho (`Ventas.segmento`) y el hecho de la métrica
   tiene una con el mismo nombre y tipo, se usa la suya: el tráfico por segmento es el

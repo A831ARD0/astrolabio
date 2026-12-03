@@ -64,6 +64,7 @@ const FORMATOS: { valor: Formato; etiqueta: string; ejemplo: string }[] = [
 const TOTALES: { valor: Total; etiqueta: string }[] = [
   { valor: 'suma', etiqueta: 'Suma' },
   { valor: 'promedio', etiqueta: 'Promedio' },
+  { valor: 'motor', etiqueta: 'Calculado por el motor (sin desglose)' },
   { valor: 'ninguno', etiqueta: 'Sin total' },
 ]
 
@@ -319,9 +320,43 @@ export function PanelWidget({
               onChange={(e) => alCambiar({ total_fila: e.target.checked })}
             />
             <label htmlFor={`tf-${widget.id}`}>
-              Columna de total a la derecha
+              Columna de total
             </label>
           </div>
+
+          {/*
+            Cifras en filas: inventario, objetivo y reservas uno debajo de otro, y
+            los meses a lo ancho. Es como se lee un estado de cuenta; repetir las
+            cinco cifras debajo de cada mes da sesenta columnas.
+          */}
+          <div className="linea-check">
+            <input
+              type="checkbox"
+              id={`mf-${widget.id}`}
+              checked={widget.metricas_en_filas === true}
+              onChange={(e) =>
+                alCambiar({ metricas_en_filas: e.target.checked || undefined })}
+            />
+            <label htmlFor={`mf-${widget.id}`}>
+              Cifras en filas (una fila por métrica)
+            </label>
+          </div>
+          {widget.metricas_en_filas === true && (
+            <div className="campo">
+              <label>Encabezado de la columna de cifras</label>
+              <input
+                type="text"
+                placeholder="Cifra"
+                value={String(widget.etiqueta_metricas ?? '')}
+                onChange={(e) =>
+                  alCambiar({ etiqueta_metricas: e.target.value || undefined })}
+              />
+              <span className="chico tenue">
+                Las métricas de «fuera de las columnas» salen como filas con su
+                única cifra en la columna de total.
+              </span>
+            </div>
+          )}
 
           {/*
             Una cifra que no es del mes no puede repetirse debajo de cada mes: el
@@ -476,6 +511,20 @@ export function PanelWidget({
                 alCambiar({ alto_fila: e.target.value ? Number(e.target.value) : undefined })
               }
             />
+          </div>
+
+          <div className="linea-check">
+            <input
+              type="checkbox"
+              id={`ta-${widget.id}`}
+              checked={widget.totales_arriba === true}
+              onChange={(e) =>
+                alCambiar({ totales_arriba: e.target.checked || undefined })}
+            />
+            <label htmlFor={`ta-${widget.id}`}>
+              Totales al principio (fila arriba y, en una dinámica, columna a la
+              izquierda)
+            </label>
           </div>
 
           <label>Filas sin datos</label>
@@ -831,8 +880,15 @@ function Elegidas({
                       {formato === 'porcentaje' && total === 'suma' && (
                         <span className="chico aviso-texto">
                           La suma de varios porcentajes no significa nada. Para un
-                          logro, el total correcto se calcula con una métrica que
-                          divida los dos totales.
+                          logro, el total correcto es «Calculado por el motor»: la
+                          métrica sobre todas las filas juntas.
+                        </span>
+                      )}
+                      {total === 'motor' && (
+                        <span className="chico tenue">
+                          La métrica calculada sin desglose, con los mismos filtros:
+                          el total de todas las filas, aunque la tabla esconda las
+                          vacías. Cuesta una consulta más.
                         </span>
                       )}
                     </div>
@@ -960,6 +1016,34 @@ function EditorSemaforo({
             «Más es mejor» no vale para todo: los días que un auto lleva en
             inventario suben y eso está mal. Aquí es donde se dice.
           </span>
+
+          {sem.comparar === 'valor' && (
+            <>
+              <div className="fila" style={{ marginTop: 6 }}>
+                <input
+                  type="number"
+                  step="any"
+                  placeholder="amarillo desde (opcional)"
+                  value={sem.amarillo === undefined ? '' : sem.amarillo * factor}
+                  onChange={(e) =>
+                    alCambiar({
+                      ...sem,
+                      amarillo:
+                        e.target.value === ''
+                          ? undefined
+                          : Number(e.target.value) / factor,
+                    })
+                  }
+                />
+                {esPct && <span className="chico tenue" style={{ alignSelf: 'center' }}>%</span>}
+              </div>
+              <span className="chico tenue">
+                Con un segundo umbral el semáforo tiene tres colores: verde al pasar el
+                objetivo, amarillo entre los dos umbrales y rojo antes. Vacío: dos
+                colores.
+              </span>
+            </>
+          )}
 
           <select
             style={{ marginTop: 6 }}

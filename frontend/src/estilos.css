@@ -1066,6 +1066,8 @@ table.datos th input.filtro-columna:not(:placeholder-shown) {
 .sem.bueno { color: var(--ok); }
 .sem.malo { color: var(--critico); }
 .sem.igual { color: var(--texto-suave); }
+.sem.regular { color: var(--aviso); }
+.sem.regular.con-fondo { background: var(--aviso-suave); }
 /* Hay objetivo y no hay cifra. Se marca en ambar y no en rojo: no es un dato malo,
    es la ausencia del dato — pero tiene que verse, porque suele ser el peor caso. */
 .sem.sin_dato { color: var(--aviso); }
@@ -1215,6 +1217,12 @@ table.datos tfoot td {
   bottom: 0;
   background: var(--fondo-alto);
   border-top: 1px solid var(--borde-fuerte);
+  font-weight: 550;
+}
+/* La misma fila cuando va arriba, como primera fila de los datos. */
+table.datos tr.fila-total td {
+  background: var(--fondo-alto);
+  border-bottom: 1px solid var(--borde-fuerte);
   font-weight: 550;
 }
 

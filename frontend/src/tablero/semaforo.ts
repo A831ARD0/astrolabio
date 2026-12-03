@@ -32,7 +32,7 @@ import { esNumero } from './formato'
  * cero sería que la pantalla decidiera que «sin filas» significa «cero», que es una
  * decisión de la métrica y no del semáforo.
  */
-export type Direccion = 'bueno' | 'malo' | 'igual' | 'sin_dato'
+export type Direccion = 'bueno' | 'regular' | 'malo' | 'igual' | 'sin_dato'
 
 export interface Semaforo {
   /** Contra un número fijo o contra otra métrica de este widget. */
@@ -42,6 +42,14 @@ export interface Semaforo {
   /** La métrica contra la que se compara, si `comparar` es `metrica`. */
   metrica?: string
   bueno: 'mayor' | 'menor'
+  /**
+   * El segundo umbral, el del amarillo: entre él y `objetivo` la cifra no está bien
+   * pero tampoco mal. Del lado malo del objetivo —por debajo si más es mejor, por
+   * encima si menos es mejor—; si no, no se usa. Sin él el semáforo es de dos
+   * colores. Sólo con `comparar: 'valor'`: contra otra columna no hay unidades en
+   * las que escribirlo.
+   */
+  amarillo?: number
   /** Flecha al lado, fondo tenue, o las dos cosas. */
   mostrar: 'flecha' | 'fondo' | 'ambos'
 }
@@ -78,13 +86,21 @@ export function evaluar(
 
   if (valor === contra) return 'igual'
   const arriba = valor > contra
-  return arriba === (sem.bueno === 'mayor') ? 'bueno' : 'malo'
+  if (arriba === (sem.bueno === 'mayor')) return 'bueno'
+  // Del lado malo del objetivo: si hay umbral amarillo y no lo pasó, es regular.
+  const amarillo = sem.comparar === 'valor' ? sem.amarillo : undefined
+  if (esNumero(amarillo)) {
+    const pasaAmarillo = sem.bueno === 'mayor' ? valor >= amarillo : valor <= amarillo
+    if (pasaAmarillo) return 'regular'
+  }
+  return 'malo'
 }
 
 /** La flecha, que dice lo mismo que el color por si el color no llega. */
 export function flecha(d: Direccion): string {
   if (d === 'igual') return '='
   if (d === 'sin_dato') return '?'
+  if (d === 'regular') return '◆'
   return d === 'bueno' ? '▲' : '▼'
 }
 
@@ -96,6 +112,8 @@ export function porque(d: Direccion, sem: Semaforo): string {
   }
   const ref = sem.comparar === 'metrica' ? 'la otra columna' : 'el objetivo'
   if (d === 'igual') return `Igual que ${ref}.`
+  if (d === 'regular')
+    return `No llega a ${ref}, pero está dentro del margen amarillo.`
   const lado = d === 'bueno' ? 'del lado bueno' : 'del lado malo'
   return `Está ${lado} de ${ref} (aquí ${sem.bueno === 'mayor' ? 'más' : 'menos'} es mejor).`
 }

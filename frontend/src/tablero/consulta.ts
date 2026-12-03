@@ -13,11 +13,12 @@
  *    puede aplicar hace fallar la consulta en vez de devolver un total sin filtrar.
  */
 
-import { useQuery } from '@tanstack/react-query'
+import { useQueries, useQuery } from '@tanstack/react-query'
 
 import { ErrorApi, api } from '../api/cliente'
 import { useCampos } from '../api/hooks'
 import type { Estados, Filtro, ResultadoConsulta, Widget } from '../api/tipos'
+import { claveCol, type RangosDeFilas } from './pivote'
 
 /** Widgets que piden datos al servidor. `texto` y `filtro` no. */
 export const PIDE_DATOS: Widget['tipo'][] = [
@@ -154,6 +155,54 @@ function useFueraDelPivote(
   })
 }
 
+/**
+ * El orden de los valores de cada desglose de las filas que tenga `ordenar_por`.
+ *
+ * Lo da el mismo servicio que llena los filtros (`asociativo`), que ya ordena el
+ * catálogo por esa columna. Sin selecciones: es el catálogo, no lo que salió en la
+ * tabla, así que se comparte entre todos los widgets que usen ese desglose. La
+ * columna de orden tiene que ser de la misma entidad, como en los filtros.
+ */
+function useRangosDeFilas(
+  modeloId: number,
+  version: number,
+  dims: string[],
+  ordenarPorDe: (dim: string) => string | null,
+): RangosDeFilas | undefined {
+  const pares = dims
+    .map((d) => [d, ordenarPorDe(d)] as const)
+    .filter((p): p is readonly [string, string] => !!p[1] && p[1] !== p[0])
+  const res = useQueries({
+    queries: pares.map(([d, por]) => {
+      const [entidad, campo] = d.split('.')
+      const cuerpo = { entidad, campo, selecciones: {},
+                       ordenar_por: por.split('.').pop() ?? null }
+      return {
+        queryKey: ['orden-filas', modeloId, version, cuerpo] as const,
+        queryFn: () =>
+          api.post<Estados>(
+            `/modelos/${modeloId}/asociativo?version=${version}`, cuerpo),
+        retry: false,
+        staleTime: 5 * 60_000,
+      }
+    }),
+  })
+  if (pares.length === 0) return undefined
+  const rangos: RangosDeFilas = {}
+  pares.forEach(([d], i) => {
+    const e = res[i]?.data
+    if (!e) return
+    // Sin selecciones todo sale como «posible»; los demás estados van por si acaso.
+    const m = new Map<string, number>()
+    for (const v of [...e.seleccionado, ...e.posible, ...e.alternativo, ...e.excluido]) {
+      const k = claveCol(v)
+      if (!m.has(k)) m.set(k, m.size)
+    }
+    rangos[d] = m
+  })
+  return rangos
+}
+
 export function useDatosWidget(
   modeloId: number,
   version: number,
@@ -224,6 +273,35 @@ export function useDatosWidget(
   const columnas = ordenColumnas ? Math.max(1, ordenColumnas.length) : 1
   const sueltas = useFueraDelPivote(modeloId, version, widget, filtros, rutas,
                                     pivote, limite)
+  // El orden de las filas: el de cada desglose que diga por qué otra columna se
+  // ordena (el widget primero, el modelo de respaldo). En una dinámica, sólo los
+  // que se quedan en las filas.
+  const dimsDeFila = (widget.tipo === 'tabla' || widget.tipo === 'tabla_dinamica')
+    ? (widget.dimensiones ?? []).filter((d) => d !== (pivote ??
+        (widget.tipo === 'tabla_dinamica'
+          ? widget.dimensiones?.[widget.dimensiones.length - 1] : undefined)))
+    : []
+  // El total de las columnas que lo piden al motor: las mismas métricas sin ningún
+  // desglose y con los mismos filtros. Sólo en las tablas.
+  const totalesDe = (widget.totales_de as Record<string, string> | undefined) ?? {}
+  const metsMotor = widget.tipo === 'tabla'
+    ? (widget.metricas ?? []).filter((m) => totalesDe[m] === 'motor')
+    : []
+  const cuerpoTotal = {
+    dimensiones: [], metricas: metsMotor, filtros, rutas_elegidas: rutas, limite: 1,
+  }
+  const total = useQuery({
+    queryKey: ['total-motor', modeloId, version, cuerpoTotal] as const,
+    queryFn: () =>
+      api.post<ResultadoConsulta>(
+        `/modelos/${modeloId}/consultar?version=${version}`, cuerpoTotal),
+    enabled: metsMotor.length > 0,
+    retry: false,
+  })
+  const rangosFilas = useRangosDeFilas(
+    modeloId, version, dimsDeFila,
+    (d) => ordenPor[d] ?? campos.data?.dimensiones
+      .find((x) => x.clave === d)?.ordenar_por ?? null)
 
   // Las que van fuera de las columnas NO se piden aquí: las trae su propia consulta,
   // sin la columna de columnas. Pedirlas también aquí no sería sólo trabajo de más —
@@ -291,8 +369,11 @@ export function useDatosWidget(
    * las TRES columnas de fuera vacías, porque viajan juntas en una consulta. Eso
    * hay que decirlo: en blanco es indistinguible de «no hay dato».
    */
-  const errorAyuda = ((ancho.error ?? sueltas.error) as Error | null)?.message ?? null
-  return Object.assign(consulta, { errorAyuda })
+  const errorAyuda = ((ancho.error ?? sueltas.error ?? total.error) as Error | null)
+    ?.message ?? null
+  return Object.assign(consulta, {
+    errorAyuda, rangosFilas, filaTotal: total.data?.filas[0],
+  })
 }
 
 export function useEstados(
