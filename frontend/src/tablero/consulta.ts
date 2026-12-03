@@ -371,8 +371,11 @@ export function useDatosWidget(
    */
   const errorAyuda = ((ancho.error ?? sueltas.error ?? total.error) as Error | null)
     ?.message ?? null
+  // Mientras la dinámica averigua su anchura la consulta principal ni se lanzó: sin
+  // esto el widget diría «Elige una métrica» a quien ya eligió varias.
+  const esperandoAncho = !!pivote && ancho.isLoading
   return Object.assign(consulta, {
-    errorAyuda, rangosFilas, filaTotal: total.data?.filas[0],
+    errorAyuda, esperandoAncho, rangosFilas, filaTotal: total.data?.filas[0],
   })
 }
 

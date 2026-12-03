@@ -61,6 +61,8 @@ versionado es [semántico](https://semver.org/lang/es/).
 
 ### Corregido
 
+- **Una dinámica ya no pide elegir métrica mientras calcula su anchura.** Antes de consultar averigua cuántas columnas abrirá; en ese rato decía «Elige una métrica para este widget» aunque ya las tuviera. Ahora dice «Consultando…».
+
 - **Cada carga ODBC abre una sola conexión y ya no cuenta la tabla antes de traerla.**
   Antes abría dos —una para revisar las columnas y otra para traer las filas— y hacía
   un `SELECT COUNT(*)` que nadie usaba. Contra un origen lento de abrir (Pervasive por
