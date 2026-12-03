@@ -86,6 +86,11 @@ export interface DefinicionTransformacion {
   origenes: Origen[]
   pasos: Paso[]
   sql?: string | null
+  /**
+   * Columna por la que se junta la historia: cada corrida reemplaza solo los
+   * valores de esa columna que trae y conserva los demás (la foto de cada mes).
+   */
+  conservar_por?: string | null
 }
 
 export interface TransformacionResumen {

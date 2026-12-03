@@ -527,6 +527,23 @@ export function PanelWidget({
             </label>
           </div>
 
+          {widget.tipo === 'tabla_dinamica' && (
+            <div className="linea-check">
+              <input
+                type="checkbox"
+                id={`ft-${widget.id}`}
+                checked={widget.fila_de_totales !== false}
+                onChange={(e) =>
+                  alCambiar({ fila_de_totales: e.target.checked ? undefined : false })}
+              />
+              <label htmlFor={`ft-${widget.id}`}
+                     title="Sin ella queda solo la columna de total de cada fila: el
+                            total a lo ancho, no el de todas las filas juntas.">
+                Fila de totales (la suma de todas las filas)
+              </label>
+            </div>
+          )}
+
           <label>Filas sin datos</label>
           <select
             value={String(widget.filas_vacias ?? 'mostrar')}

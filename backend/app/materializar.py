@@ -383,6 +383,8 @@ def ejecutar(t: Transformacion, comprimir: str = "zstd") -> ResultadoEjecucion:
             f"(FORMAT parquet, COMPRESSION {_compresion(comprimir)})",
             compilada.parametros,
         )
+        if t.conservar_por:
+            archivo = _juntar_con_lo_anterior(con, t, archivo, destino, comprimir)
         filas = con.execute(
             f"SELECT COUNT(*) FROM read_parquet('{archivo}')").fetchone()
         columnas = [
@@ -416,6 +418,39 @@ def ejecutar(t: Transformacion, comprimir: str = "zstd") -> ResultadoEjecucion:
         con.close()
         if temporal.exists():
             shutil.rmtree(temporal, ignore_errors=True)
+
+
+def _juntar_con_lo_anterior(con, t: Transformacion, nuevo: Path, destino: Path,
+                            comprimir: str) -> Path:
+    """
+    `conservar_por`: lo de esta corrida más lo que ya había para los valores de esa
+    columna que esta corrida no trae.
+
+    Si hoy salen las filas del mes 2026-12, se tiran las del 2026-12 que había y
+    se quedan noviembre, octubre... Las columnas se juntan por nombre: una columna
+    nueva queda vacía en las filas viejas y una que ya no sale se conserva en
+    ellas, así que cambiar la consulta no tira la historia.
+    """
+    col = t.conservar_por or ""
+    columnas = {d[0] for d in con.execute(
+        f"SELECT * FROM read_parquet('{nuevo}') LIMIT 0").description}
+    if col not in columnas:
+        raise ErrorTransformacion(
+            f"'conservar_por' dice '{col}', pero el resultado no tiene esa columna. "
+            f"Columnas: {', '.join(sorted(columnas))}")
+    anteriores = list(destino.rglob("*.parquet")) if destino.exists() else []
+    if not anteriores:
+        return nuevo
+    c = _ident(col)
+    viejo = f"read_parquet('{destino}/**/*.parquet', union_by_name=true)"
+    juntado = nuevo.with_name(nuevo.stem + ".juntado.parquet")
+    con.execute(
+        f"COPY (SELECT * FROM read_parquet('{nuevo}') UNION ALL BY NAME "
+        f"SELECT * FROM {viejo} WHERE {c} IS NOT NULL AND {c} NOT IN "
+        f"(SELECT DISTINCT {c} FROM read_parquet('{nuevo}') WHERE {c} IS NOT NULL)) "
+        f"TO '{juntado}' (FORMAT parquet, COMPRESSION {_compresion(comprimir)})")
+    nuevo.unlink()
+    return juntado
 
 
 def _compresion(valor: str) -> str:

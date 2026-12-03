@@ -709,6 +709,23 @@ modelo.
 Con dieciocho secciones por sucursal, sin esta marca el catálogo se llena de tablas
 de andamiaje que nadie va a graficar.
 
+#### Conservar la historia: la foto de cada mes
+
+Hay orígenes que solo saben **cómo están hoy**: las existencias de un almacén, un
+saldo, los pedidos abiertos. Para comparar contra el mes anterior hace falta haber
+guardado la foto de entonces. En **conservar historia por** se escribe una columna
+del resultado —por ejemplo el mes de la foto— y cada ejecución reemplaza solo los
+valores de esa columna que trae: hoy reescribe la foto de diciembre y deja intactas
+las de noviembre, octubre y las anteriores. Corriendo cada día, queda guardada la
+última foto de cada mes.
+
+- La historia empieza el día en que se activa: lo que el origen ya no sabe no se
+  puede recuperar.
+- Las columnas se juntan por nombre. Si la consulta gana una columna, en las fotos
+  viejas sale vacía; si pierde una, las fotos viejas la conservan.
+- Las filas viejas con esa columna vacía se descartan.
+- Vacío, cada ejecución reescribe el resultado entero, como siempre.
+
 #### Un proyecto dentro de un flujo
 
 Por dentro, un proyecto **es** un flujo al que solo se le pueden poner
@@ -1684,6 +1701,11 @@ de total.
 **Totales al principio.** Con *Totales al principio* (en las tablas y en las dinámicas)
 la fila de totales va arriba, como primera fila, y en una dinámica la columna de total
 va a la izquierda, antes de los meses. Es como los pone Qlik.
+
+**Sin fila de totales.** Quitando *Fila de totales* queda solo la columna de total de
+cada fila —el total del año de cada sucursal— sin el renglón que suma todas las
+sucursales. Así es, por ejemplo, el inventario mes a mes de la junta de refacciones de
+Qlik.
 
 Dos cosas que conviene saber:
 
