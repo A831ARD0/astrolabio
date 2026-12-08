@@ -298,6 +298,39 @@ export function useDatosWidget(
     enabled: metsMotor.length > 0,
     retry: false,
   })
+  // Los subtotales de las métricas que los calcula el motor: una consulta por nivel,
+  // con los desgloses de antes del nivel. Un porcentaje no se suma: el logro de un
+  // grupo es la métrica calculada para el grupo.
+  const subtotales = widget.tipo === 'tabla'
+    ? ((widget.subtotales as Record<string, string> | undefined) ?? {})
+    : {}
+  const dimsTabla = widget.tipo === 'tabla' ? (widget.dimensiones ?? []) : []
+  const metsSubMotor = (widget.metricas ?? []).filter((m) => totalesDe[m] === 'motor')
+  const nivelesSub = metsSubMotor.length === 0 ? [] : dimsTabla
+    .map((d, k) => ({ d, k }))
+    .filter(({ d, k }) => k > 0 && subtotales[d] !== undefined)
+  const subs = useQueries({
+    queries: nivelesSub.map(({ k }) => {
+      const cuerpoSub = {
+        dimensiones: dimsTabla.slice(0, k), metricas: metsSubMotor, filtros,
+        rutas_elegidas: rutas, limite: TOPE_MOTOR,
+      }
+      return {
+        queryKey: ['subtotal-motor', modeloId, version, cuerpoSub] as const,
+        queryFn: () =>
+          api.post<ResultadoConsulta>(
+            `/modelos/${modeloId}/consultar?version=${version}`, cuerpoSub),
+        retry: false,
+      }
+    }),
+  })
+  const filasSubtotal: Record<string, Record<string, unknown>[]> = {}
+  nivelesSub.forEach(({ d }, i) => {
+    const filas = subs[i]?.data?.filas
+    if (filas) filasSubtotal[d] = filas
+  })
+  const errorSub = subs.find((q) => q.error)?.error
+
   const rangosFilas = useRangosDeFilas(
     modeloId, version, dimsDeFila,
     (d) => ordenPor[d] ?? campos.data?.dimensiones
@@ -369,13 +402,13 @@ export function useDatosWidget(
    * las TRES columnas de fuera vacías, porque viajan juntas en una consulta. Eso
    * hay que decirlo: en blanco es indistinguible de «no hay dato».
    */
-  const errorAyuda = ((ancho.error ?? sueltas.error ?? total.error) as Error | null)
+  const errorAyuda = ((ancho.error ?? sueltas.error ?? total.error ?? errorSub) as Error | null)
     ?.message ?? null
   // Mientras la dinámica averigua su anchura la consulta principal ni se lanzó: sin
   // esto el widget diría «Elige una métrica» a quien ya eligió varias.
   const esperandoAncho = !!pivote && ancho.isLoading
   return Object.assign(consulta, {
-    errorAyuda, esperandoAncho, rangosFilas, filaTotal: total.data?.filas[0],
+    errorAyuda, esperandoAncho, rangosFilas, filaTotal: total.data?.filas[0], filasSubtotal,
   })
 }
 

@@ -1219,6 +1219,15 @@ table.datos tfoot td {
   border-top: 1px solid var(--borde-fuerte);
   font-weight: 550;
 }
+/* El subtotal de un grupo (como el «TOTAL» de una tabla de Qlik): resaltado, pero
+   más tenue que el total general. */
+table.datos tr.fila-subtotal td:not(.agrupada) {
+  background: color-mix(in srgb, var(--acento) 9%, var(--fondo-panel));
+  font-weight: 550;
+}
+/* Una celda de desglose que cubre varias filas: el valor arriba, donde empieza. */
+table.datos td.agrupada { vertical-align: top; background: var(--fondo-panel); }
+
 /* La misma fila cuando va arriba, como primera fila de los datos. */
 table.datos tr.fila-total td {
   background: var(--fondo-alto);
@@ -1332,6 +1341,12 @@ table.datos tr.fila-total td {
 
 /* Menú de exportación del widget */
 .exportar { margin-left: auto; position: relative; flex: 0 0 auto; }
+.ampliar { flex: 0 0 auto; }
+/* Un widget en grande: casi toda la pantalla, para leer una tabla entera. */
+.modal.ampliado { width: 96vw; height: 92vh; max-height: 92vh; }
+.modal.ampliado > header { display: flex; align-items: center; gap: 8px; }
+.modal.ampliado > .cuerpo-widget { flex: 1; min-height: 0; }
+
 /* Fijo y en un portal: vive en `body`, así que «pegado al botón» son coordenadas de
    la ventana y no del contenedor. Colgado dentro, lo recortaban los dos sitios donde
    aparece — la barra del tablero y un widget, que llevan `overflow: hidden` cada uno
@@ -2482,6 +2497,7 @@ html.informe aside.izq,
 html.informe aside.der,
 html.informe .tirador,
 html.informe .exportar,
+html.informe .ampliar,
 html.informe .react-resizable-handle,
 html.informe .filtro-colapsado .limpiar,
 html.informe .filtro > header .btn,

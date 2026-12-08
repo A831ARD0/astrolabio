@@ -527,6 +527,65 @@ export function PanelWidget({
             </label>
           </div>
 
+          {widget.tipo === 'tabla' && (
+            <>
+              <div className="linea-check">
+                <input
+                  type="checkbox"
+                  id={`ftt-${widget.id}`}
+                  checked={widget.fila_de_totales !== false}
+                  onChange={(e) =>
+                    alCambiar({ fila_de_totales: e.target.checked ? undefined : false })}
+                />
+                <label htmlFor={`ftt-${widget.id}`}>Fila de totales</label>
+              </div>
+              <div className="linea-check">
+                <input
+                  type="checkbox"
+                  id={`ag-${widget.id}`}
+                  checked={widget.agrupar_filas === true}
+                  onChange={(e) =>
+                    alCambiar({ agrupar_filas: e.target.checked || undefined })}
+                />
+                <label htmlFor={`ag-${widget.id}`}
+                       title="Un desglose que se repite en filas seguidas se escribe una vez, en una celda alta.">
+                  Agrupar los valores repetidos
+                </label>
+              </div>
+              {(widget.dimensiones ?? []).slice(1).map((d) => {
+                const subs = (widget.subtotales as Record<string, string> | undefined) ?? {}
+                return (
+                  <div className="linea-check" key={`sub-${d}`}>
+                    <input
+                      type="checkbox"
+                      id={`sub-${widget.id}-${d}`}
+                      checked={subs[d] !== undefined}
+                      onChange={(e) => {
+                        const nuevo = { ...subs }
+                        if (e.target.checked) nuevo[d] = 'Total'
+                        else delete nuevo[d]
+                        alCambiar({ subtotales: Object.keys(nuevo).length ? nuevo : undefined })
+                      }}
+                    />
+                    <label htmlFor={`sub-${widget.id}-${d}`}
+                           title="Un renglón que suma este desglose y los que le siguen, dentro de cada grupo de los de antes.">
+                      Subtotal en «{(widget.etiquetas as Record<string, string> | undefined)?.[d] || d}»
+                    </label>
+                    {subs[d] !== undefined && (
+                      <input
+                        style={{ flex: '0 0 110px' }}
+                        value={subs[d]}
+                        title="El rótulo del renglón de subtotal"
+                        onChange={(e) =>
+                          alCambiar({ subtotales: { ...subs, [d]: e.target.value } })}
+                      />
+                    )}
+                  </div>
+                )
+              })}
+            </>
+          )}
+
           {widget.tipo === 'tabla_dinamica' && (
             <div className="linea-check">
               <input
@@ -1072,6 +1131,7 @@ function EditorSemaforo({
             <option value="ambos">Flecha y fondo</option>
             <option value="flecha">Solo la flecha</option>
             <option value="fondo">Solo el fondo</option>
+            <option value="texto">Solo el color de la cifra</option>
           </select>
 
           <button

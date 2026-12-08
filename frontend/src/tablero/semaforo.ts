@@ -50,8 +50,11 @@ export interface Semaforo {
    * las que escribirlo.
    */
   amarillo?: number
-  /** Flecha al lado, fondo tenue, o las dos cosas. */
-  mostrar: 'flecha' | 'fondo' | 'ambos'
+  /**
+   * Flecha al lado, fondo tenue, las dos cosas, o sólo el color de la cifra (como el
+   * rojo y verde de una diferencia en Qlik).
+   */
+  mostrar: 'flecha' | 'fondo' | 'ambos' | 'texto'
 }
 
 export const SEMAFORO_NUEVO: Semaforo = {

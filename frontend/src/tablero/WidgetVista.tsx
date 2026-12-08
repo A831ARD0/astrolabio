@@ -13,7 +13,7 @@
  * detrás de un `if`.
  */
 
-import type { CSSProperties, ReactElement } from 'react'
+import type { CSSProperties, ReactElement, ReactNode } from 'react'
 import { useCampos } from '../api/hooks'
 import { useOrden } from '../comunes/orden'
 import { Th } from '../comunes/Th'
@@ -293,6 +293,10 @@ function WidgetDatos({
                rangos={datos.rangosFilas}
                filaTotal={datos.filaTotal}
                totalesArriba={widget.totales_arriba === true}
+               conFilaTotales={widget.fila_de_totales !== false}
+               subtotales={widget.subtotales as Record<string, string> | undefined}
+               filasSubtotal={datos.filasSubtotal}
+               agrupar={widget.agrupar_filas === true}
                filasVacias={widget.filas_vacias as FilasVacias | undefined}
                altoFila={widget.alto_fila}
                // Aparte del semáforo: uno dice algo del dato y cambia por fila, esto
@@ -388,6 +392,13 @@ function Recortado({
  * KPI: si cada una pintara el suyo, tarde o temprano una diría verde donde otra dice
  * rojo con el mismo dato.
  */
+/** Un renglón de la tabla: una fila de datos o el subtotal de un grupo. */
+type Renglon = {
+  f: Record<string, unknown>
+  /** En un subtotal, el último desglose que comparte su grupo. */
+  sub?: number
+}
+
 function Cifra({
   valor,
   formato,
@@ -407,7 +418,7 @@ function Cifra({
   const conFondo = sem!.mostrar === 'fondo' || sem!.mostrar === 'ambos'
   // La marca de «sin dato» se dibuja siempre, aunque se pidiera solo el fondo: es
   // el caso en que el fondo solo no basta para que se note que no es un aprobado.
-  const conFlecha = sem!.mostrar !== 'fondo' || d === 'sin_dato'
+  const conFlecha = sem!.mostrar === 'flecha' || sem!.mostrar === 'ambos' || d === 'sin_dato'
   return (
     <span className={`sem ${d} ${conFondo ? 'con-fondo' : ''}`}
           title={porque(d, sem!)}>
@@ -950,6 +961,10 @@ function Tabla({
   rangos,
   filaTotal,
   totalesArriba,
+  conFilaTotales = true,
+  subtotales,
+  filasSubtotal,
+  agrupar = false,
 }: {
   datos: ResultadoConsulta
   /** Los desgloses del widget, para ordenar las filas. */
@@ -963,6 +978,19 @@ function Tabla({
   filaTotal?: Record<string, unknown>
   /** La fila de totales como primera fila, en vez de al pie. */
   totalesArriba?: boolean
+  /** `false` quita el renglón de totales del final (o de arriba). */
+  conFilaTotales?: boolean
+  /**
+   * Subtotales por grupo, como los de una tabla de Qlik: `{desglose: rótulo}`. El
+   * renglón suma lo de ese desglose y los que le siguen dentro de cada grupo de los
+   * desgloses de antes, y lleva el rótulo en la columna de ese desglose. Va arriba
+   * del grupo si los totales van arriba.
+   */
+  subtotales?: Record<string, string>
+  /** Las filas del motor para los subtotales de las métricas `motor`, por desglose. */
+  filasSubtotal?: Record<string, Record<string, unknown>[]>
+  /** Un valor que se repite en las filas seguidas se escribe una vez, en una celda alta. */
+  agrupar?: boolean
   etiquetaDe: (c: string) => string
   formatoDe: (m: string) => Formato
   metricas: string[]
@@ -997,7 +1025,7 @@ function Tabla({
     const v = filaTotal?.[m]
     return esNumero(v) ? (v as number) : null
   })
-  const hayTotales = metricas.some((m) => totalesDe(m) !== 'ninguno')
+  const hayTotales = conFilaTotales && metricas.some((m) => totalesDe(m) !== 'ninguno')
     && totales.some((t) => t !== null)
   const ultimaDeDatos = (i: number) =>
     (totalesArriba || !hayTotales) && i === orden.filas.length - 1
@@ -1026,6 +1054,71 @@ function Tabla({
   })
 
 
+  // ----- Subtotales por grupo y celdas agrupadas, como una tabla de Qlik. -----
+  const dimsT = datos.columnas.filter((c) => !metricas.includes(c))
+  const subs = subtotales ?? {}
+  const haySubs = dimsT.some((d, k) => k > 0 && subs[d] !== undefined)
+  /** El renglón de subtotal del grupo `filas`, que comparte los desgloses 0..k-1. */
+  const subtotalDe = (filas: Record<string, unknown>[], k: number): Renglon => {
+    const f: Record<string, unknown> = {}
+    dimsT.slice(0, k).forEach((d) => { f[d] = filas[0]?.[d] })
+    const delMotor = filasSubtotal?.[dimsT[k]!]?.find((x) =>
+      dimsT.slice(0, k).every((d) => claveCol(x[d]) === claveCol(f[d])))
+    for (const m of metricas) {
+      const como = totalesDe(m)
+      f[m] = como === 'motor'
+        ? (esNumero(delMotor?.[m]) ? delMotor![m] : null)
+        : como === 'ninguno' ? undefined : totalizar(filas.map((x) => x[m]), como)
+    }
+    return { f, sub: k - 1 }
+  }
+  /** Parte en grupos por el desglose `i`, en el orden en que aparece cada valor. */
+  const agruparEn = (filas: Record<string, unknown>[], i: number): Renglon[] => {
+    if (i >= dimsT.length - 1) return filas.map((f) => ({ f }))
+    const grupos = new Map<string, Record<string, unknown>[]>()
+    for (const f of filas) {
+      const k = claveCol(f[dimsT[i]!])
+      if (!grupos.has(k)) grupos.set(k, [])
+      grupos.get(k)!.push(f)
+    }
+    const fuera: Renglon[] = []
+    for (const g of grupos.values()) {
+      const dentro = agruparEn(g, i + 1)
+      if (subs[dimsT[i + 1]!] !== undefined) {
+        const sub = subtotalDe(g, i + 1)
+        if (totalesArriba) fuera.push(sub, ...dentro)
+        else fuera.push(...dentro, sub)
+      } else fuera.push(...dentro)
+    }
+    return fuera
+  }
+  const renglones: Renglon[] = haySubs ? agruparEn(orden.filas, 0) : orden.filas.map((f) => ({ f }))
+  // Cuántas filas cubre cada celda de desglose: 1 la normal, más de 1 la alta y 0 la
+  // que queda tapada. Sólo se juntan las que comparten todos los desgloses de antes:
+  // la misma sucursal de dos marcas distintas no es la misma celda.
+  const tieneValor = (r: Renglon, j: number) => r.sub === undefined || j <= r.sub
+  const prefijo = (r: Renglon, j: number) =>
+    dimsT.slice(0, j + 1).map((d) => claveCol(r.f[d])).join('\u0001')
+  const altos: number[][] = renglones.map(() => dimsT.map(() => 1))
+  if (agrupar || haySubs)
+    dimsT.forEach((_, j) => {
+      // La última columna de desglose no se junta: es la que distingue cada fila.
+      if (j === dimsT.length - 1) return
+      let inicio = 0
+      for (let i = 1; i <= renglones.length; i++) {
+        const igual = i < renglones.length &&
+          tieneValor(renglones[i]!, j) && tieneValor(renglones[inicio]!, j) &&
+          prefijo(renglones[i]!, j) === prefijo(renglones[inicio]!, j)
+        if (!igual) {
+          if (tieneValor(renglones[inicio]!, j) && i - inicio > 1) {
+            altos[inicio]![j] = i - inicio
+            for (let x = inicio + 1; x < i; x++) altos[x]![j] = 0
+          }
+          inicio = i
+        }
+      }
+    })
+
   return (
     <div className="tabla-envoltura" style={{ height: '100%', border: 0 }}>
       <table className="datos" style={altoDeFila(altoFila)}>
@@ -1047,29 +1140,43 @@ function Tabla({
         </thead>
         <tbody>
           {totalesArriba && hayTotales && <tr className="fila-total">{celdasTotales}</tr>}
-          {orden.filas.map((f, i) => (
-            <tr key={i}>
-              {datos.columnas.map((c) => (
-                // Una columna de métrica pasa siempre por `Cifra`, aunque venga
-                // vacía: si el nulo no llegara, una sucursal con objetivo y sin
-                // ventas se quedaría sin semáforo, que es como decir que va bien.
-                <td
-                  key={c}
-                  className={metricas.includes(c) ? 'num' : ''}
-                  // El sitio de la celda decide los lados del marco: «abajo» es el
-                  // final de la columna, que es la fila de totales cuando la hay.
-                  style={estiloCelda(estilos[c], {
-                    ultima: ultimaDeDatos(i),
-                    conFilaDebajo: i < orden.filas.length - 1,
-                  })}
-                >
-                  {metricas.includes(c) ? (
-                    <Cifra valor={f[c]} formato={formatoDe(c)} sem={semDe(c)} fila={f} />
-                  ) : (
-                    String(f[c] ?? '—')
-                  )}
-                </td>
-              ))}
+          {renglones.map((r, i) => (
+            <tr key={i} className={r.sub !== undefined ? 'fila-subtotal' : undefined}>
+              {datos.columnas.map((c) => {
+                const j = dimsT.indexOf(c)
+                const alto = j >= 0 ? (altos[i]?.[j] ?? 1) : 1
+                // Tapada por la celda alta de arriba.
+                if (alto === 0) return null
+                const esMetrica = metricas.includes(c)
+                let contenido: ReactNode
+                if (esMetrica) {
+                  contenido = r.sub !== undefined && r.f[c] === undefined
+                    ? ''
+                    : <Cifra valor={r.f[c]} formato={formatoDe(c)} sem={semDe(c)} fila={r.f} />
+                } else if (r.sub !== undefined && j > r.sub) {
+                  contenido = j === r.sub + 1 ? subtotales![dimsT[j]!] : ''
+                } else {
+                  contenido = String(r.f[c] ?? '—')
+                }
+                return (
+                  // Una columna de métrica pasa siempre por `Cifra`, aunque venga
+                  // vacía: si el nulo no llegara, una sucursal con objetivo y sin
+                  // ventas se quedaría sin semáforo, que es como decir que va bien.
+                  <td
+                    key={c}
+                    className={esMetrica ? 'num' : alto > 1 ? 'agrupada' : ''}
+                    rowSpan={alto > 1 ? alto : undefined}
+                    // El sitio de la celda decide los lados del marco: «abajo» es el
+                    // final de la columna, que es la fila de totales cuando la hay.
+                    style={estiloCelda(estilos[c], {
+                      ultima: ultimaDeDatos(i),
+                      conFilaDebajo: i < renglones.length - 1,
+                    })}
+                  >
+                    {contenido}
+                  </td>
+                )
+              })}
             </tr>
           ))}
         </tbody>

@@ -32,6 +32,7 @@ import {
   useYo,
 } from '../api/hooks'
 import { PanelLateral } from '../comunes/Panel'
+import { Velo } from '../comunes/Velo'
 import type {
   DefinicionDashboard,
   Hoja,
@@ -113,6 +114,8 @@ export function Tablero() {
   const [aplicadas, setAplicadas] = useState<Record<string, unknown[]> | null>(null)
   const [editando, setEditando] = useState(false)
   const [elegido, setElegido] = useState<string | null>(null)
+  // El widget que se está viendo en grande, o ninguno.
+  const [ampliado, setAmpliado] = useState<string | null>(null)
   const [hojaId, setHojaId] = useState<string | null>(null)
   const [pestanaDer, setPestanaDer] = useState<'hoja' | 'tablero'>('hoja')
   const [correoAbierto, setCorreoAbierto] = useState(false)
@@ -404,6 +407,42 @@ export function Tablero() {
   const consultadas = alAplicar ? aplicadas : selecciones
   const porAplicar = alAplicar &&
     (aplicadas === null || JSON.stringify(selecciones) !== JSON.stringify(aplicadas))
+
+  // La vista de un widget: la misma en su celda de la rejilla y en grande.
+  const vista = (w: Widget) => (
+        <WidgetVista
+          widget={w}
+          modeloId={d.modelo_id}
+          version={d.version_modelo}
+          selecciones={w.tipo === 'filtro' ? selecciones : (consultadas ?? {})}
+          seleccionesConsulta={
+            alAplicar && w.tipo === 'filtro' ? (aplicadas ?? {}) : undefined
+          }
+          rutasElegidas={
+            (borrador.rutas_elegidas as Record<string, string>) ?? {}
+          }
+          alElegirRuta={(clave, ruta) =>
+            setBorrador({
+              ...borrador,
+              rutas_elegidas: {
+                ...((borrador.rutas_elegidas as Record<string, string>) ??
+                  {}),
+                [clave]: ruta,
+              },
+            })
+          }
+          alAlternar={alternarSeleccion}
+          alLimpiar={(campo) =>
+            setSelecciones((p) => {
+              const c = { ...p }
+              delete c[campo]
+              return c
+            })
+          }
+          editando={editando}
+        />
+  )
+  const grande = ampliado ? enOrden.find((w) => w.id === ampliado) : undefined
 
   return (
     <div className="editor">
@@ -707,6 +746,18 @@ export function Tablero() {
                         }
                       />
                     )}
+                    {/* Una tabla en una celda chica corta columnas y filas: verla
+                        en grande es la única manera de leerla entera. */}
+                    {PIDE_DATOS.includes(w.tipo) && w.tipo !== 'filtro' && !editando && (
+                      <button
+                        className="btn chico ampliar"
+                        title="Ver este widget en grande"
+                        aria-label="Ver este widget en grande"
+                        onClick={() => setAmpliado(w.id)}
+                      >
+                        ⤢
+                      </button>
+                    )}
                   </header>
                   <div className="cuerpo-widget">
                     {alAplicar && consultadas === null && w.tipo !== 'filtro' &&
@@ -715,37 +766,7 @@ export function Tablero() {
                         Elige los filtros y pulsa «Consultar».
                       </div>
                     ) : (
-                    <WidgetVista
-                      widget={w}
-                      modeloId={d.modelo_id}
-                      version={d.version_modelo}
-                      selecciones={w.tipo === 'filtro' ? selecciones : (consultadas ?? {})}
-                      seleccionesConsulta={
-                        alAplicar && w.tipo === 'filtro' ? (aplicadas ?? {}) : undefined
-                      }
-                      rutasElegidas={
-                        (borrador.rutas_elegidas as Record<string, string>) ?? {}
-                      }
-                      alElegirRuta={(clave, ruta) =>
-                        setBorrador({
-                          ...borrador,
-                          rutas_elegidas: {
-                            ...((borrador.rutas_elegidas as Record<string, string>) ??
-                              {}),
-                            [clave]: ruta,
-                          },
-                        })
-                      }
-                      alAlternar={alternarSeleccion}
-                      alLimpiar={(campo) =>
-                        setSelecciones((p) => {
-                          const c = { ...p }
-                          delete c[campo]
-                          return c
-                        })
-                      }
-                      editando={editando}
-                    />
+                    vista(w)
                     )}
                   </div>
                 </div>
@@ -754,6 +775,27 @@ export function Tablero() {
           )}
         </div>
       </div>
+
+      {grande && (
+        <Velo alCerrar={() => setAmpliado(null)}>
+          <div className={`modal ampliado widget tipo-${grande.tipo}`}>
+            <header>
+              <span className="nom">{grande.titulo || grande.tipo}</span>
+              <Exportar
+                widget={grande}
+                modeloId={d.modelo_id}
+                version={d.version_modelo}
+                selecciones={consultadas ?? {}}
+                rutasElegidas={(borrador.rutas_elegidas as Record<string, string>) ?? {}}
+              />
+              <button className="btn chico" title="Cerrar (Esc)" onClick={() => setAmpliado(null)}>
+                ✕
+              </button>
+            </header>
+            <div className="cuerpo-widget">{vista(grande)}</div>
+          </div>
+        </Velo>
+      )}
 
       {editando && (
         <PanelLateral clave="tablero-der" lado="derecha" porOmision={380}>

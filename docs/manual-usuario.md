@@ -1670,12 +1670,40 @@ Se puede mostrar la flecha, el fondo, o los dos. **Siempre hay flecha además de
 color**: uno de cada doce hombres no distingue verde de rojo, y una cifra que solo se
 lee por el color no se lee.
 
+La excepción es **Solo el color de la cifra**: la cifra en verde o rojo, sin flecha
+ni fondo. Sirve para reproducir un informe que ya se lee así —la diferencia contra el
+mes anterior que en Qlik sale roja si sube y verde si baja—; para un indicador nuevo
+conviene la flecha.
+
 Un caso que conviene conocer, porque es el que más engaña: **una sucursal con objetivo
 y sin ninguna venta**. No trae cifra —el hecho no tiene filas para ella—, así que no
 hay nada que comparar. Sale en **ámbar con `?`**, no en verde ni en rojo, y al pasar
 el ratón se explica. Dejarla sin marcar la haría parecer neutral justo cuando es el
 peor caso de la tabla, y pintarla como cero sería que la pantalla decidiera que «sin
 filas» significa «cero» — que es una decisión de la métrica, no del semáforo.
+
+### Subtotales por grupo y valores agrupados
+
+En una tabla con varios desgloses —sucursal, tipo de pedido, estatus— cada desglose
+después del primero puede llevar **subtotal**: en las propiedades del widget, *Subtotal
+en «Tipo pedido»*. El renglón suma ese desglose y los que le siguen **dentro de cada
+grupo de los de antes**, y lleva su rótulo (por omisión «Total», se cambia al lado) en
+la columna de ese desglose. Es lo que en Qlik se ve como el «GRAN TOTAL» de cada
+sucursal y el «TOTAL» de cada tipo.
+
+- Con *Totales al principio* el subtotal va arriba de su grupo; si no, abajo.
+- Cada columna se totaliza como diga su total: sumada, promediada, o calculada por el
+  motor para el grupo (lo correcto para un porcentaje). Una columna sin total deja el
+  subtotal en blanco.
+- *Fila de totales* se puede quitar y dejar solo los subtotales.
+- Con subtotales, o con *Agrupar los valores repetidos*, una sucursal que se repite en
+  filas seguidas se escribe una vez, en una celda alta.
+
+### Ver un widget en grande
+
+El botón **⤢** de la cabecera abre el widget en una ventana que ocupa casi toda la
+pantalla, con los mismos filtros. Es para leer una tabla entera cuando en su celda se
+ven cortadas las columnas o las filas. Se cierra con **✕** o con Escape.
 
 ### La tabla dinámica: la matriz con los meses a lo ancho
 

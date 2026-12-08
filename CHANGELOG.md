@@ -7,6 +7,12 @@ versionado es [semántico](https://semver.org/lang/es/).
 
 ### Agregado
 
+- **Ver un widget en grande.** El botón ⤢ de la cabecera abre el widget en una ventana que ocupa casi toda la pantalla, con los mismos filtros, para leer una tabla entera.
+
+- **Subtotales por grupo en la tabla.** Cada desglose después del primero puede llevar un renglón de subtotal con su rótulo (como el «GRAN TOTAL» y el «TOTAL» de Qlik), arriba o abajo del grupo; los porcentajes se calculan en el motor para el grupo. Con subtotales, o con *Agrupar los valores repetidos*, el valor que se repite se escribe una vez en una celda alta. La fila de totales de la tabla se puede quitar.
+
+- **Semáforo de solo color.** La cifra en verde o rojo, sin flecha ni fondo.
+
 - **Dinámica de un solo desglose con las cifras en filas.** Con *Cifras en filas* las filas son las métricas, así que basta el desglose que se abre a lo ancho: objetivo, real y alcance uno debajo de otro y una columna por sucursal. Un encabezado de cifras puesto en blanco deja la esquina vacía.
 
 - **Encabezado en blanco.** Una etiqueta de columna hecha solo de espacios deja el encabezado vacío, como algunas columnas de Qlik; vacía o sin poner sigue mandando la del modelo.
