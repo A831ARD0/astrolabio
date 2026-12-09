@@ -284,6 +284,45 @@ def test_el_mes_lo_puede_poner_un_filtro_de_año_y_mes_por_separado(
     assert len(cuerpo["filas"]) == len({f[SUC] for f in cuerpo["filas"]})
 
 
+def test_desglosado_por_el_numero_del_mes_cada_fila_es_su_mes(
+        cliente, cab_editor, modelo):
+    """
+    Mes a mes a lo ancho por el número (o el nombre) del mes, con un año filtrado.
+
+    Es la tabla «3.- INVENTARIO» de una junta: una columna por mes y, debajo, la
+    diferencia contra el mes anterior. El número del mes no es la columna marcada
+    como mes, pero sale de ella. Antes el motor lo tomaba como un grupo más:
+    buscaba el mes anterior dentro del mismo número —el marzo del año pasado— y se
+    quedaba con un solo mes para toda la tabla, así que de doce columnas salía una.
+    """
+    assert guardar(cliente, cab_editor, modelo,
+                   con_tiempo(cliente, cab_editor, modelo)).status_code == 201
+    ANIO, MES_1_12 = "dim_calendario.anio", "dim_calendario.mes"
+
+    r = consultar(cliente, cab_editor, modelo, ["unidades_vendidas"], [MES, SUC])
+    una = r.json()["filas"][0][SUC]
+    por = {f[MES]: f["unidades_vendidas"] for f in r.json()["filas"]
+           if f[SUC] == una}
+    anio = max(m // 100 for m in por if m % 100 > 1 and m - 1 in por)
+    del_anio = sorted(m for m in por if m // 100 == anio)
+
+    r = consultar(cliente, cab_editor, modelo,
+                  ["unidades_vendidas", "mes_anterior"], [SUC, MES_1_12],
+                  filtros=[{"campo": ANIO, "op": "=", "valor": anio}])
+    assert r.status_code == 200, r.text
+    filas = {f[MES_1_12]: f for f in r.json()["filas"] if f[SUC] == una}
+
+    # Todos los meses del año, no solo el último. Puede haber de más: los meses en
+    # que otra sucursal vendió y esta no, con su mes anterior al lado.
+    assert set(m % 100 for m in del_anio) <= set(filas)
+    for n in set(filas) - {m % 100 for m in del_anio}:
+        assert not filas[n]["unidades_vendidas"]
+    for m in del_anio:
+        f = filas[m % 100]
+        assert f["unidades_vendidas"] == por[m]
+        assert f["mes_anterior"] == por.get(m - 1 if m % 100 > 1 else m - 89)
+
+
 def test_un_filtro_de_dias_no_se_estira_al_mes_en_silencio(
         cliente, cab_editor, modelo):
     """

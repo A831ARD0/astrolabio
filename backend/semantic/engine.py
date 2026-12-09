@@ -1377,8 +1377,12 @@ class Compilador:
         columna = f"{prefijo}{_cita(f'{ent}.{col}')}"
         periodo, anio = _indice_de_mes(
             columna, self.m.entidades[ent].campos[col].tipo)
+        # Las columnas del calendario que salen del mes —el nombre del mes, el
+        # año, el trimestre— no parten la ventana: el mes anterior de «Diciembre»
+        # es noviembre, no el diciembre del año pasado.
         otras = [f"{prefijo}{_cita(f'{e2}.{c2}')}" for e2, c2 in dims
-                 if (e2, c2) != (ent, col)]
+                 if (e2, c2) != (ent, col)
+                 and not self._sale_del_mes(e2, c2, (ent, col))]
 
         # Sumar varios meses solo vale si la cifra se puede sumar. El caso que
         # importa es un conteo de clientes distintos: el mismo cliente en enero y
@@ -1477,6 +1481,20 @@ class Compilador:
         if pos is None:
             return por_omision
         return f"{pos} {'DESC' if c.descendente else 'ASC'} NULLS LAST"
+
+    def _sale_del_mes(self, ent: str, col: str, mes: tuple[str, str]) -> bool:
+        """
+        Si una columna del desglose la determina el mes: otra columna de la misma
+        tabla de fechas —el nombre del mes, el año, el trimestre— que no sea de
+        dias. Cada mes tiene un solo valor de ella, asi que no es un grupo aparte
+        para las comparaciones de tiempo: es otra forma de escribir el mes.
+        """
+        if ent != mes[0] or col == mes[1]:
+            return False
+        campo = self.m.entidades[ent].campos.get(col)
+        if campo is None:
+            return False
+        return campo.grano_tiempo != "dia" and campo.tipo != "fecha"
 
     def _mes_del_contexto(
         self, c: Consulta, dims: list[tuple[str, str]], con_ventana: bool,
@@ -2027,6 +2045,16 @@ class Compilador:
         cual_mes = (f"COALESCE(MAX(CASE WHEN {con_dato} THEN d.{col_mes} END), "
                     f"MAX(d.{col_mes}))") if bases else f"MAX(d.{col_mes})"
         cols_vistas = [f"{e}.{cc}" for e, cc in dims_vistas]
+        # Con una columna que sale del mes en el desglose —el nombre del mes, mes
+        # a mes a lo ancho— cada fila habla de su propio mes: manda el ultimo de
+        # cada «Noviembre», «Diciembre», y no uno solo para toda la tabla.
+        por_mes = [f"{e}.{cc}" for e, cc in dims_vistas
+                   if self._sale_del_mes(e, cc, mes_oculto)]
+        sel_mes = "".join(f", d.{_cita(cd)}" for cd in por_mes)
+        agrupa_mes = (" GROUP BY " + ", ".join(f"d.{_cita(cd)}" for cd in por_mes)
+                      if por_mes else "")
+        une_mes = "".join(f" AND d.{_cita(cd)} IS NOT DISTINCT FROM x.{_cita(cd)}"
+                          for cd in por_mes)
         # El mes que se uso viaja en su propia columna. Cuando no lo eligio nadie
         # —sin filtro de fecha— la cifra depende de hasta donde llegan los datos, y
         # eso hay que poder verlo en el informe y no adivinarlo.
@@ -2039,11 +2067,11 @@ class Compilador:
         sql = (
             f"{cuerpo_final},\ndetalle AS MATERIALIZED (\n  SELECT\n    "
             + ",\n    ".join(sel) + f"\n  FROM {fuente}\n),\n"
-            f"mes_que_manda AS (\n  SELECT {cual_mes} AS mes FROM detalle AS d"
-            + elegibles + "\n)\n"
+            f"mes_que_manda AS (\n  SELECT {cual_mes} AS mes{sel_mes} FROM detalle AS d"
+            + elegibles + agrupa_mes + "\n)\n"
             f"SELECT\n  " + ",\n  ".join(sel_arriba) +
             f"\nFROM detalle AS d"
-            f"\nJOIN mes_que_manda AS x ON d.{col_mes} IS NOT DISTINCT FROM x.mes"
+            f"\nJOIN mes_que_manda AS x ON d.{col_mes} IS NOT DISTINCT FROM x.mes{une_mes}"
             + (f"\nWHERE d.{_cita(COL_REAL)} OR " + " OR ".join(
                 f"COALESCE(TRY_CAST(d.{_cita(n)} AS DOUBLE), 0) <> 0"
                 for n in c.metricas)
