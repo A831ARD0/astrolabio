@@ -1346,6 +1346,22 @@ table.datos tr.fila-total td {
 .modal.ampliado { width: 96vw; height: 92vh; max-height: 92vh; }
 .modal.ampliado > header { display: flex; align-items: center; gap: 8px; }
 .modal.ampliado > .cuerpo-widget { flex: 1; min-height: 0; }
+/* En grande, la tabla mide lo que sus filas y no toda la ventana: si no, la barra
+   para desplazar a lo ancho queda al fondo, lejos de la tabla y fuera de la vista. */
+.modal.ampliado .tabla-envoltura { height: auto !important; max-height: 100%; }
+
+/* La barra de desplazamiento de las tablas, siempre a la vista. En macOS las barras
+   se esconden hasta que uno desplaza, y una tabla más ancha que su recuadro no
+   avisa que hay más columnas a la derecha. */
+.tabla-envoltura::-webkit-scrollbar { width: 10px; height: 10px; }
+.tabla-envoltura::-webkit-scrollbar-track { background: var(--fondo-alto); }
+.tabla-envoltura::-webkit-scrollbar-thumb {
+  background: var(--borde-fuerte);
+  border-radius: 5px;
+  border: 2px solid var(--fondo-alto);
+}
+.tabla-envoltura::-webkit-scrollbar-thumb:hover { background: var(--texto-suave); }
+.tabla-envoltura::-webkit-scrollbar-corner { background: var(--fondo-alto); }
 
 /* Fijo y en un portal: vive en `body`, así que «pegado al botón» son coordenadas de
    la ventana y no del contenedor. Colgado dentro, lo recortaban los dos sitios donde

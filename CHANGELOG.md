@@ -67,6 +67,8 @@ versionado es [semántico](https://semver.org/lang/es/).
 
 ### Corregido
 
+- **Barra para desplazar las tablas a lo ancho.** En la vista en grande la tabla mide lo que sus filas, así que la barra queda pegada debajo de ella y no al fondo de la ventana; y en las tablas la barra se ve siempre, también en macOS, donde se escondía hasta desplazar.
+
 - **Mes a mes con «mes anterior» desglosado por el nombre o el número del mes.** Una columna del calendario que sale del mes —nombre del mes, año, trimestre— ya no parte la comparación: el mes anterior de diciembre es noviembre, no el diciembre del año pasado, y cada fila conserva su propio mes en vez de quedarse uno solo para toda la tabla.
 
 - **Una dinámica ya no pide elegir métrica mientras calcula su anchura.** Antes de consultar averigua cuántas columnas abrirá; en ese rato decía «Elige una métrica para este widget» aunque ya las tuviera. Ahora dice «Consultando…».
